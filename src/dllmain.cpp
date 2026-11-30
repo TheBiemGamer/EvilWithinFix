@@ -27,8 +27,8 @@ struct Config {
     bool ultrawide = true;
     int width = 0, height = 0;
     bool removeCutsceneBars = true;
-    float handheldShake = 0.5f;
-    float headBob = 0.5f;
+    float sceneShake = 0.5f;
+    float cameraSway = 0.5f;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
 } cfg;
@@ -61,8 +61,8 @@ void LoadConfig() {
     cfg.width = (int)IniFloat(L"Ultrawide", L"Width", 0, ini);
     cfg.height = (int)IniFloat(L"Ultrawide", L"Height", 0, ini);
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
-    cfg.handheldShake = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
-    cfg.headBob = IniFloat(L"Camera", L"HeadBob", 0.5f, ini);
+    cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 0.5f, ini);
+    cfg.cameraSway = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
         {L"Console", L"com_allowConsole"},     {L"SkipIntroVideo", L"com_skipIntroVideo"},
@@ -229,9 +229,9 @@ bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
         "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00 "
         "48 81 C3 98 00 00 00 48 8D 54 24 20 48 8B CB 66 0F 5A C0 66 0F 5A C9 66 0F 5A D2 "
         "F3 0F 58 87 FC 02 00 00");
-    if (!at) { Log("handheld shake: code not found"); return false; }
+    if (!at) { Log("scene shake: code not found"); return false; }
     g_handheldScale = (float*)page;
-    *g_handheldScale = cfg.handheldShake;
+    *g_handheldScale = cfg.sceneShake;
     Emitter e{page + 16};
     uint8_t* code = e.p;
     g_swayFrames = (volatile LONG*)(page + 8);
@@ -245,7 +245,7 @@ bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
     e.raw(at, 8);  // displaced movsd xmm0, [rbx+0x80]
     e.jmpAbs(at + 8);
     PatchJmp(at, 8, code);
-    Log("handheld shake: hooked at %p", at);
+    Log("scene shake: hooked at %p", at);
     return true;
 }
 
@@ -254,10 +254,10 @@ bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
     uint8_t* m = FindPattern(text,
         "48 8D BE 98 00 00 00 48 8D 54 24 20 48 8B CF 0F 28 F0 E8 ?? ?? ?? ?? "
         "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE");
-    if (!m) { Log("head bob: code not found"); return false; }
+    if (!m) { Log("camera sway: code not found"); return false; }
     uint8_t* at = m + 7;  // lea rdx,[rsp+20h]; mov rcx,rdi; movaps xmm6,xmm0
     g_bobScale = (float*)(page + 4);
-    *g_bobScale = cfg.headBob;
+    *g_bobScale = cfg.cameraSway;
     Emitter e{page + 256};
     uint8_t* code = e.p;
     g_bobFrames = (volatile LONG*)(page + 12);
@@ -266,7 +266,7 @@ bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
     e.bytes({0xF3, 0x0F, 0x59, 0x35}); e.ripRel(g_bobScale);  // mulss xmm6, [scale]
     e.jmpAbs(at + 11);
     PatchJmp(at, 11, code);
-    Log("head bob: hooked at %p", at);
+    Log("camera sway: hooked at %p", at);
     return true;
 }
 
@@ -289,7 +289,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         Sleep(1000);
         LONG sway = g_swayFrames ? *g_swayFrames : 0, bob = g_bobFrames ? *g_bobFrames : 0;
         if (tick % 10 == 0 && (sway != loggedSway || bob != loggedBob)) {
-            Log("frames with camera sway: %ld, with head bob: %ld", sway, bob);
+            Log("frames with camera sway: %ld, with scene shake: %ld", bob, sway);
             loggedSway = sway;
             loggedBob = bob;
         }
@@ -300,9 +300,9 @@ DWORD WINAPI CameraThread(LPVOID) {
         last = fa.ftLastWriteTime;
         if (first) continue;
         LoadConfig();
-        if (g_handheldScale) *g_handheldScale = cfg.handheldShake;
-        if (g_bobScale) *g_bobScale = cfg.headBob;
-        Log("ini reloaded: camera sway %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+        if (g_handheldScale) *g_handheldScale = cfg.sceneShake;
+        if (g_bobScale) *g_bobScale = cfg.cameraSway;
+        Log("ini reloaded: camera sway %.2f, scene shake %.2f", cfg.cameraSway, cfg.sceneShake);
     }
 }
 
@@ -316,7 +316,7 @@ void Init() {
     Log("EvilWithinFix " EWF_VERSION);
     ApplyUltrawide();
     ApplyCommandLine();
-    Log("camera: camera sway %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+    Log("camera: camera sway %.2f, scene shake %.2f", cfg.cameraSway, cfg.sceneShake);
     if (HANDLE t = CreateThread(nullptr, 0, CameraThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 

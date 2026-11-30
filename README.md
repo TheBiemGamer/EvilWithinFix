@@ -5,8 +5,8 @@ A fix for the Steam version of **The Evil Within** that adds ultrawide support a
 ## Features
 
 - **Ultrawide:** corrects the aspect ratio on screens wider than 16:9 and removes the black bars in cutscenes.
-- **Camera sway:** scales or removes the constant handheld-camera wobble.
-- **Head bob:** scales or removes the camera bobbing while walking and sprinting.
+- **Camera sway:** scales or removes the camera sway while standing, walking and sprinting.
+- **Scene shake:** scales or removes the extra handheld-camera shake the game adds in certain scenes.
 - **Tweaks:** developer console, intro video skip, 4x anisotropic filtering, vsync/framelock, post-processing toggle and mouse smoothing, all set from one ini instead of launch options.
 
 The camera settings apply live: save the ini while the game runs and the change takes effect within a second.
@@ -35,7 +35,7 @@ Every option in `EvilWithinFix.ini` has a one-line explanation. The defaults:
 | Ultrawide | `Width` / `Height` | 0 | 0 = use the monitor's resolution |
 | Ultrawide | `RemoveCutsceneBars` | 1 | No black bars in cutscenes |
 | Camera | `CameraSway` | 0.5 | 1 = game default, 0 = off |
-| Camera | `HeadBob` | 0.5 | 1 = game default, 0 = off |
+| Camera | `SceneShake` | 0.5 | 1 = game default, 0 = off |
 | Tweaks | `Console` | 1 | Developer console on the Insert key |
 | Tweaks | `SkipIntroVideo` | 1 | Skip the video before the main menu |
 | Tweaks | `Anisotropy` | 4 | Engine maximum |
