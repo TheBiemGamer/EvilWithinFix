@@ -94,7 +94,7 @@ std::vector<Section> ModuleSections(HMODULE mod, const char* name) {
     return out;
 }
 
-// pattern: hex bytes separated by spaces, "??" for wildcards
+// Pattern: hex bytes separated by spaces, "??" for a wildcard.
 uint8_t* FindPattern(const std::vector<Section>& secs, const char* pattern) {
     std::vector<int> pat;
     for (const char* p = pattern; *p;) {
@@ -285,8 +285,7 @@ bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
     return true;
 }
 
-// Projection inputs handed back to the FOV trampoline; they live in the trampoline page
-// because the trampoline reads them rip-relative.
+// Lives in the trampoline page because the FOV trampoline reads it rip-relative.
 float* g_fovOut;
 
 // Scale the tangent rather than the angle, so zoomed-in aiming views stay proportional.
