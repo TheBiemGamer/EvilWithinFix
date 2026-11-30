@@ -218,6 +218,9 @@ void PatchJmp(uint8_t* at, size_t len, const void* to) {
 // Live scale values, read by the trampolines every frame.
 float* g_handheldScale;
 float* g_bobScale;
+// Frame counters bumped by the trampolines, logged to show each hook actually runs.
+volatile LONG* g_swayFrames;
+volatile LONG* g_bobFrames;
 
 // idView::ApplyHandheldShake adds the shake translation (+0x2fc) and angles (+0x35c)
 // to the render view. Both are rewritten every frame, so scaling them in place is safe.
@@ -231,6 +234,8 @@ bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
     *g_handheldScale = cfg.handheldShake;
     Emitter e{page + 16};
     uint8_t* code = e.p;
+    g_swayFrames = (volatile LONG*)(page + 8);
+    e.bytes({0xF0, 0xFF, 0x05}); e.ripRel((void*)g_swayFrames);  // lock inc dword [counter]
     e.bytes({0xF3, 0x0F, 0x10, 0x0D}); e.ripRel(g_handheldScale);  // movss xmm1, [scale]
     for (uint32_t off : {0x2fcu, 0x300u, 0x304u, 0x35cu, 0x360u, 0x364u}) {
         e.bytes({0xF3, 0x0F, 0x10, 0x87}); e.u32(off);  // movss xmm0, [rdi+off]
@@ -255,6 +260,8 @@ bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
     *g_bobScale = cfg.headBob;
     Emitter e{page + 256};
     uint8_t* code = e.p;
+    g_bobFrames = (volatile LONG*)(page + 12);
+    e.bytes({0xF0, 0xFF, 0x05}); e.ripRel((void*)g_bobFrames);  // lock inc dword [counter]
     e.raw(at, 11);
     e.bytes({0xF3, 0x0F, 0x59, 0x35}); e.ripRel(g_bobScale);  // mulss xmm6, [scale]
     e.jmpAbs(at + 11);
@@ -277,8 +284,15 @@ DWORD WINAPI CameraThread(LPVOID) {
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
     FILETIME last{};
-    for (;;) {
+    LONG loggedSway = 0, loggedBob = 0;
+    for (int tick = 1;; tick++) {
         Sleep(1000);
+        LONG sway = g_swayFrames ? *g_swayFrames : 0, bob = g_bobFrames ? *g_bobFrames : 0;
+        if (tick % 10 == 0 && (sway != loggedSway || bob != loggedBob)) {
+            Log("frames with camera sway: %ld, with head bob: %ld", sway, bob);
+            loggedSway = sway;
+            loggedBob = bob;
+        }
         WIN32_FILE_ATTRIBUTE_DATA fa;
         if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &fa)) continue;
         if (CompareFileTime(&fa.ftLastWriteTime, &last) == 0) continue;
