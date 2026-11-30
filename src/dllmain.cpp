@@ -27,10 +27,8 @@ struct Config {
     bool ultrawide = true;
     int width = 0, height = 0;
     bool removeCutsceneBars = true;
-    float shakeNormal = 0.5f;
-    float shakeSmall = 0.5f;
-    bool disableHeadBob = false;
-    float fov = 0.0f;
+    float handheldShake = 0.5f;
+    float headBob = 0.5f;
     std::wstring extraArgs;
 } cfg;
 
@@ -62,10 +60,8 @@ void LoadConfig() {
     cfg.width = (int)IniFloat(L"Ultrawide", L"Width", 0, ini);
     cfg.height = (int)IniFloat(L"Ultrawide", L"Height", 0, ini);
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
-    cfg.shakeNormal = IniFloat(L"Camera", L"ShakeScale", 0.5f, ini);
-    cfg.shakeSmall = IniFloat(L"Camera", L"SmallShakeScale", cfg.shakeNormal, ini);
-    cfg.disableHeadBob = IniBool(L"Camera", L"DisableHeadBob", false, ini);
-    cfg.fov = IniFloat(L"FOV", L"FOV", 0.0f, ini);
+    cfg.handheldShake = IniFloat(L"Camera", L"HandheldShake", 0.5f, ini);
+    cfg.headBob = IniFloat(L"Camera", L"HeadBob", 0.5f, ini);
     cfg.extraArgs = IniStr(L"Console", L"ExtraArgs", L"", ini);
 }
 
@@ -138,8 +134,7 @@ void ApplyUltrawide() {
     }
 }
 
-// The engine reads +cvar arguments from the command line at startup, so the
-// camera settings go in there rather than through engine internals.
+// The engine reads +cvar arguments from the command line at startup.
 std::wstring g_cmdW;
 std::string g_cmdA;
 
@@ -159,12 +154,6 @@ void AppendArg(std::wstring& s, const wchar_t* name, const wchar_t* value) {
 
 void ApplyCommandLine() {
     std::wstring extra;
-    wchar_t num[32];
-    swprintf(num, 32, L"%.3f", cfg.shakeNormal);
-    AppendArg(extra, L"cam_HandheldShakeNormalScale", num);
-    swprintf(num, 32, L"%.3f", cfg.shakeSmall);
-    AppendArg(extra, L"cam_HandheldShakeSmallScale", num);
-    if (cfg.disableHeadBob) AppendArg(extra, L"pm_noBob", L"1");
     if (cfg.ultrawide && cfg.removeCutsceneBars) AppendArg(extra, L"r_letterBoxMode", L"0");
     if (!cfg.extraArgs.empty()) { extra += L" "; extra += cfg.extraArgs; }
 
@@ -184,6 +173,112 @@ void ApplyCommandLine() {
     Log("command line: %s", g_cmdA.c_str());
 }
 
+// Trampolines need to sit within rel32 range of the game code they jump from.
+uint8_t* AllocNear(void* target, size_t size) {
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    uintptr_t gran = si.dwAllocationGranularity, t = (uintptr_t)target;
+    for (uintptr_t a = (t & ~(gran - 1)) - gran; a > gran && t - a < 0x7ff00000; a -= gran)
+        if (void* p = VirtualAlloc((void*)a, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))
+            return (uint8_t*)p;
+    return nullptr;
+}
+
+struct Emitter {
+    uint8_t* p;
+    void bytes(std::initializer_list<uint8_t> b) { for (uint8_t x : b) *p++ = x; }
+    void raw(const void* src, size_t n) { memcpy(p, src, n); p += n; }
+    void u32(uint32_t v) { memcpy(p, &v, 4); p += 4; }
+    void ripRel(const void* target) { u32((uint32_t)((uint8_t*)target - (p + 4))); }
+    void jmpAbs(const void* to) { bytes({0xFF, 0x25, 0, 0, 0, 0}); memcpy(p, &to, 8); p += 8; }
+};
+
+void PatchJmp(uint8_t* at, size_t len, const void* to) {
+    uint8_t buf[32];
+    memset(buf, 0x90, len);
+    buf[0] = 0xE9;
+    int32_t rel = (int32_t)((const uint8_t*)to - (at + 5));
+    memcpy(buf + 1, &rel, 4);
+    WriteMem(at, buf, len);
+}
+
+// Live scale values, read by the trampolines every frame.
+float* g_handheldScale;
+float* g_bobScale;
+
+// idView::ApplyHandheldShake adds the shake translation (+0x2fc) and angles (+0x35c)
+// to the render view. Both are rewritten every frame, so scaling them in place is safe.
+bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
+    uint8_t* at = FindPattern(text,
+        "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00 "
+        "48 81 C3 98 00 00 00 48 8D 54 24 20 48 8B CB 66 0F 5A C0 66 0F 5A C9 66 0F 5A D2 "
+        "F3 0F 58 87 FC 02 00 00");
+    if (!at) { Log("handheld shake: code not found"); return false; }
+    g_handheldScale = (float*)page;
+    *g_handheldScale = cfg.handheldShake;
+    Emitter e{page + 16};
+    uint8_t* code = e.p;
+    e.bytes({0xF3, 0x0F, 0x10, 0x0D}); e.ripRel(g_handheldScale);  // movss xmm1, [scale]
+    for (uint32_t off : {0x2fcu, 0x300u, 0x304u, 0x35cu, 0x360u, 0x364u}) {
+        e.bytes({0xF3, 0x0F, 0x10, 0x87}); e.u32(off);  // movss xmm0, [rdi+off]
+        e.bytes({0xF3, 0x0F, 0x59, 0xC1});              // mulss xmm0, xmm1
+        e.bytes({0xF3, 0x0F, 0x11, 0x87}); e.u32(off);  // movss [rdi+off], xmm0
+    }
+    e.raw(at, 8);  // displaced movsd xmm0, [rbx+0x80]
+    e.jmpAbs(at + 8);
+    PatchJmp(at, 8, code);
+    Log("handheld shake: hooked at %p", at);
+    return true;
+}
+
+// idView::ApplyBob blends viewBob/viewBobAngles into the view by the bob weight in xmm6.
+bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
+    uint8_t* m = FindPattern(text,
+        "48 8D BE 98 00 00 00 48 8D 54 24 20 48 8B CF 0F 28 F0 E8 ?? ?? ?? ?? "
+        "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE");
+    if (!m) { Log("head bob: code not found"); return false; }
+    uint8_t* at = m + 7;  // lea rdx,[rsp+20h]; mov rcx,rdi; movaps xmm6,xmm0
+    g_bobScale = (float*)(page + 4);
+    *g_bobScale = cfg.headBob;
+    Emitter e{page + 256};
+    uint8_t* code = e.p;
+    e.raw(at, 11);
+    e.bytes({0xF3, 0x0F, 0x59, 0x35}); e.ripRel(g_bobScale);  // mulss xmm6, [scale]
+    e.jmpAbs(at + 11);
+    PatchJmp(at, 11, code);
+    Log("head bob: hooked at %p", at);
+    return true;
+}
+
+// SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
+DWORD WINAPI CameraThread(LPVOID) {
+    auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
+    if (text.empty()) return 0;
+    uint8_t* page = AllocNear(text[0].base, 4096);
+    if (!page) { Log("camera: no trampoline memory"); return 0; }
+    const char* probe = "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00";
+    for (int i = 0; i < 1200 && !FindPattern(text, probe); i++) Sleep(100);
+    bool ok = HookHandheldShake(text, page);
+    ok |= HookHeadBob(text, page);
+    if (!ok) return 0;
+
+    std::wstring ini = g_dir + L"EvilWithinFix.ini";
+    FILETIME last{};
+    for (;;) {
+        Sleep(1000);
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &fa)) continue;
+        if (CompareFileTime(&fa.ftLastWriteTime, &last) == 0) continue;
+        bool first = last.dwLowDateTime == 0 && last.dwHighDateTime == 0;
+        last = fa.ftLastWriteTime;
+        if (first) continue;
+        LoadConfig();
+        if (g_handheldScale) *g_handheldScale = cfg.handheldShake;
+        if (g_bobScale) *g_bobScale = cfg.headBob;
+        Log("ini reloaded: handheld shake %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+    }
+}
+
 void Init() {
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(g_self, path, MAX_PATH);
@@ -194,6 +289,8 @@ void Init() {
     Log("EvilWithinFix " EWF_VERSION);
     ApplyUltrawide();
     ApplyCommandLine();
+    Log("camera: handheld shake %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+    if (HANDLE t = CreateThread(nullptr, 0, CameraThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
 }  // namespace
