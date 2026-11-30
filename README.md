@@ -49,6 +49,8 @@ The settings in `EvilWithinFix.ini` and their defaults:
 
 Unlocking the framerate (`VSync=0`) can make enemy attacks drain health slightly faster.
 
+The game saves the `[Tweaks]` values and the borderless window settings in its own config. An empty tweak keeps the last saved value. After `Borderless=0`, turn Fullscreen on in the game menu.
+
 ## Troubleshooting
 
 The fix writes `EvilWithinFix.log` next to the game exe. Each feature logs whether it was applied. A "not found" line means the game version differs from the one the fix was made for.

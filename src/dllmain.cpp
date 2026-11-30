@@ -151,8 +151,9 @@ void ApplyUltrawide() {
 }
 
 // The engine reads +cvar arguments from the command line at startup.
-std::wstring g_cmdW;
-std::string g_cmdA;
+// Never freed: the patched functions keep returning these after our DLL detaches.
+std::wstring& g_cmdW = *new std::wstring;
+std::string& g_cmdA = *new std::string;
 
 void HookReturnPtr(void* fn, const void* value) {
     uint8_t stub[12] = {0x48, 0xB8};  // mov rax, imm64; ret
@@ -174,14 +175,16 @@ void ApplyCommandLine() {
     if (cfg.ultrawide && cfg.removeCutsceneBars) AppendArg(extra, L"r_letterBoxMode", L"0");
     if (cfg.borderless) {
         // Start windowed at the primary monitor's size; BorderlessThread strips the frame.
-        MONITORINFO mi{sizeof(mi)};
-        GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
-        wchar_t num[16];
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
         AppendArg(extra, L"r_fullscreen", L"0");
-        swprintf(num, 16, L"%ld", mi.rcMonitor.right - mi.rcMonitor.left);
-        AppendArg(extra, L"r_windowWidth", num);
-        swprintf(num, 16, L"%ld", mi.rcMonitor.bottom - mi.rcMonitor.top);
-        AppendArg(extra, L"r_windowHeight", num);
+        if (GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            wchar_t num[16];
+            swprintf(num, 16, L"%ld", mi.rcMonitor.right - mi.rcMonitor.left);
+            AppendArg(extra, L"r_windowWidth", num);
+            swprintf(num, 16, L"%ld", mi.rcMonitor.bottom - mi.rcMonitor.top);
+            AppendArg(extra, L"r_windowHeight", num);
+        }
     }
     if (!cfg.extraArgs.empty()) { extra += L" "; extra += cfg.extraArgs; }
 
@@ -190,14 +193,13 @@ void ApplyCommandLine() {
     g_cmdA.resize(n);
     WideCharToMultiByte(CP_ACP, 0, g_cmdW.c_str(), -1, g_cmdA.data(), n, nullptr, nullptr);
 
-    for (const wchar_t* dll : {L"kernelbase.dll", L"kernel32.dll"}) {
-        HMODULE m = GetModuleHandleW(dll);
-        if (!m) continue;
-        void* fw = (void*)GetProcAddress(m, "GetCommandLineW");
-        void* fa = (void*)GetProcAddress(m, "GetCommandLineA");
-        if (fw) HookReturnPtr(fw, g_cmdW.c_str());
-        if (fa) HookReturnPtr(fa, g_cmdA.c_str());
-    }
+    // kernel32's exports are short jmp stubs into kernelbase, too small to overwrite.
+    HMODULE m = GetModuleHandleW(L"kernelbase.dll");
+    if (!m) m = GetModuleHandleW(L"kernel32.dll");
+    void* fw = m ? (void*)GetProcAddress(m, "GetCommandLineW") : nullptr;
+    void* fa = m ? (void*)GetProcAddress(m, "GetCommandLineA") : nullptr;
+    if (fw) HookReturnPtr(fw, g_cmdW.c_str());
+    if (fa) HookReturnPtr(fa, g_cmdA.c_str());
     Log("command line: %s", g_cmdA.c_str());
 }
 
@@ -237,8 +239,21 @@ float* g_bobScale;
 volatile LONG* g_swayFrames;
 volatile LONG* g_bobFrames;
 
+// Some frames apply the shake without rewriting it, so remember the game's values
+// and rescale those instead of compounding the scale on our own output.
+void ScaleSceneShake(uint8_t* view) {
+    static const uint32_t offs[6] = {0x2fc, 0x300, 0x304, 0x35c, 0x360, 0x364};
+    static float orig[6], written[6];
+    for (int i = 0; i < 6; i++) {
+        float* f = (float*)(view + offs[i]);
+        if (*f != written[i] || *f == 0.0f) orig[i] = *f;
+        *f = written[i] = orig[i] * *g_handheldScale;
+    }
+    InterlockedIncrement(g_swayFrames);
+}
+
 // idView::ApplyHandheldShake adds the shake translation (+0x2fc) and angles (+0x35c)
-// to the render view. Both are rewritten every frame, so scaling them in place is safe.
+// to the render view.
 bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
     uint8_t* at = FindPattern(text,
         "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00 "
@@ -250,13 +265,12 @@ bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
     Emitter e{page + 16};
     uint8_t* code = e.p;
     g_swayFrames = (volatile LONG*)(page + 8);
-    e.bytes({0xF0, 0xFF, 0x05}); e.ripRel((void*)g_swayFrames);  // lock inc dword [counter]
-    e.bytes({0xF3, 0x0F, 0x10, 0x0D}); e.ripRel(g_handheldScale);  // movss xmm1, [scale]
-    for (uint32_t off : {0x2fcu, 0x300u, 0x304u, 0x35cu, 0x360u, 0x364u}) {
-        e.bytes({0xF3, 0x0F, 0x10, 0x87}); e.u32(off);  // movss xmm0, [rdi+off]
-        e.bytes({0xF3, 0x0F, 0x59, 0xC1});              // mulss xmm0, xmm1
-        e.bytes({0xF3, 0x0F, 0x11, 0x87}); e.u32(off);  // movss [rdi+off], xmm0
-    }
+    void* fn = (void*)&ScaleSceneShake;
+    e.bytes({0x48, 0x83, 0xEC, 0x20});     // sub rsp, 20h
+    e.bytes({0x48, 0x8B, 0xCF});           // mov rcx, rdi
+    e.bytes({0x48, 0xB8}); e.raw(&fn, 8);  // mov rax, ScaleSceneShake
+    e.bytes({0xFF, 0xD0});                 // call rax
+    e.bytes({0x48, 0x83, 0xC4, 0x20});     // add rsp, 20h
     e.raw(at, 8);  // displaced movsd xmm0, [rbx+0x80]
     e.jmpAbs(at + 8);
     PatchJmp(at, 8, code);
@@ -380,7 +394,7 @@ BOOL CALLBACK FindGameWindow(HWND h, LPARAM lp) {
 }
 
 // The game recreates or restyles its window on mode changes, so keep enforcing the
-// borderless style; following the window's current monitor makes monitor switches work.
+// borderless style. Render size and aspect still come from the primary monitor.
 DWORD WINAPI BorderlessThread(LPVOID) {
     HWND fixed = nullptr;
     for (;;) {
@@ -389,7 +403,8 @@ DWORD WINAPI BorderlessThread(LPVOID) {
         EnumWindows(FindGameWindow, (LPARAM)&ws);
         HWND h = ws.best;
         if (!h || IsIconic(h)) continue;
-        MONITORINFO mi{sizeof(mi)};
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
         if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi)) continue;
         const LONG frame = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
         const LONG exFrame = WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE;
@@ -401,7 +416,7 @@ DWORD WINAPI BorderlessThread(LPVOID) {
         SetWindowLongW(h, GWL_EXSTYLE, ex & ~exFrame);
         const RECT& m = mi.rcMonitor;
         SetWindowPos(h, nullptr, m.left, m.top, m.right - m.left, m.bottom - m.top,
-                     SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER);
+                     SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
         if (h != fixed) Log("borderless: window %p set to %ldx%ld at %ld,%ld", h, m.right - m.left, m.bottom - m.top, m.left, m.top);
         fixed = h;
     }
@@ -413,6 +428,8 @@ void Init() {
     g_dir = path;
     g_dir.resize(g_dir.find_last_of(L"\\/") + 1);
     LoadConfig();
+    // The game is DPI-unaware; with Windows display scaling the borderless window would be blurry.
+    if (cfg.borderless) SetProcessDPIAware();
     if (cfg.log) g_log = _wfopen((g_dir + L"EvilWithinFix.log").c_str(), L"w");
     Log("EvilWithinFix " EWF_VERSION);
     ApplyUltrawide();
