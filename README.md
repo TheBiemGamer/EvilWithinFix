@@ -8,7 +8,7 @@ A fix for the Steam version of **The Evil Within** that adds ultrawide support, 
 - **Camera sway:** scales or removes the camera sway while standing, walking and sprinting.
 - **Scene shake:** scales or removes the extra handheld-camera shake the game adds in certain scenes.
 - **FOV:** widens or narrows the field of view.
-- **Borderless fullscreen:** alt-tab and switching monitors no longer minimize the game.
+- **Borderless fullscreen:** a borderless window instead of exclusive fullscreen.
 - **Tweaks:** developer console, intro video skip, 4x anisotropic filtering, vsync/framelock, post-processing toggle and mouse smoothing, all set from one ini instead of launch options.
 
 The camera and FOV settings apply live: save the ini while the game runs and the change takes effect within a second.
