@@ -61,7 +61,7 @@ void LoadConfig() {
     cfg.width = (int)IniFloat(L"Ultrawide", L"Width", 0, ini);
     cfg.height = (int)IniFloat(L"Ultrawide", L"Height", 0, ini);
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
-    cfg.handheldShake = IniFloat(L"Camera", L"HandheldShake", 0.5f, ini);
+    cfg.handheldShake = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
     cfg.headBob = IniFloat(L"Camera", L"HeadBob", 0.5f, ini);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
@@ -288,7 +288,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         LoadConfig();
         if (g_handheldScale) *g_handheldScale = cfg.handheldShake;
         if (g_bobScale) *g_bobScale = cfg.headBob;
-        Log("ini reloaded: handheld shake %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+        Log("ini reloaded: camera sway %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
     }
 }
 
@@ -302,7 +302,7 @@ void Init() {
     Log("EvilWithinFix " EWF_VERSION);
     ApplyUltrawide();
     ApplyCommandLine();
-    Log("camera: handheld shake %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
+    Log("camera: camera sway %.2f, head bob %.2f", cfg.handheldShake, cfg.headBob);
     if (HANDLE t = CreateThread(nullptr, 0, CameraThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
