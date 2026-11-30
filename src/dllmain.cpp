@@ -27,7 +27,7 @@ struct Config {
     bool ultrawide = true;
     int width = 0, height = 0;
     bool removeCutsceneBars = true;
-    float sceneShake = 0.5f;
+    float sceneShake = 1.0f;
     float cameraSway = 0.5f;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
@@ -61,7 +61,7 @@ void LoadConfig() {
     cfg.width = (int)IniFloat(L"Ultrawide", L"Width", 0, ini);
     cfg.height = (int)IniFloat(L"Ultrawide", L"Height", 0, ini);
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
-    cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 0.5f, ini);
+    cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 1.0f, ini);
     cfg.cameraSway = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {

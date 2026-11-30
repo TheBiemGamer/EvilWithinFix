@@ -35,7 +35,7 @@ Every option in `EvilWithinFix.ini` has a one-line explanation. The defaults:
 | Ultrawide | `Width` / `Height` | 0 | 0 = use the monitor's resolution |
 | Ultrawide | `RemoveCutsceneBars` | 1 | No black bars in cutscenes |
 | Camera | `CameraSway` | 0.5 | 1 = game default, 0 = off |
-| Camera | `SceneShake` | 0.5 | 1 = game default, 0 = off |
+| Camera | `SceneShake` | 1 | 1 = game default, 0 = off |
 | Tweaks | `Console` | 1 | Developer console on the Insert key |
 | Tweaks | `SkipIntroVideo` | 1 | Skip the video before the main menu |
 | Tweaks | `Anisotropy` | 4 | Engine maximum |
