@@ -1,9 +1,4 @@
 dist/
-re/bin/
-re/.venv/
-re/ghidra-*/
-re/*.json
-re/*.err
-re/strings.txt
+re/
 *.log
 __pycache__/

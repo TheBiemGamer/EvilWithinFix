@@ -66,3 +66,7 @@ The output lands in `dist/`.
 - [SUWSF](https://github.com/PhantomGamers/SUWSF) by PhantomGamers, whose aspect ratio patch the ultrawide fix is based on.
 - [Steamless](https://github.com/atom0s/Steamless) by atom0s, used to analyse the game executable.
 - The Steam community guide that documented the console commands in `[Tweaks]`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
