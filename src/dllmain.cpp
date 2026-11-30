@@ -30,6 +30,7 @@ struct Config {
     float sceneShake = 1.0f;
     float cameraSway = 0.5f;
     float fovScale = 1.0f;
+    bool borderless = true;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
 } cfg;
@@ -65,6 +66,7 @@ void LoadConfig() {
     cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 1.0f, ini);
     cfg.cameraSway = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
     cfg.fovScale = IniFloat(L"FOV", L"Scale", 1.0f, ini);
+    cfg.borderless = IniBool(L"Display", L"Borderless", true, ini);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
         {L"Console", L"com_allowConsole"},     {L"SkipIntroVideo", L"com_skipIntroVideo"},
@@ -170,6 +172,17 @@ void ApplyCommandLine() {
     std::wstring extra;
     for (auto& [cvar, v] : cfg.tweaks) AppendArg(extra, cvar, v.c_str());
     if (cfg.ultrawide && cfg.removeCutsceneBars) AppendArg(extra, L"r_letterBoxMode", L"0");
+    if (cfg.borderless) {
+        // Start windowed at the primary monitor's size; BorderlessThread strips the frame.
+        MONITORINFO mi{sizeof(mi)};
+        GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+        wchar_t num[16];
+        AppendArg(extra, L"r_fullscreen", L"0");
+        swprintf(num, 16, L"%ld", mi.rcMonitor.right - mi.rcMonitor.left);
+        AppendArg(extra, L"r_windowWidth", num);
+        swprintf(num, 16, L"%ld", mi.rcMonitor.bottom - mi.rcMonitor.top);
+        AppendArg(extra, L"r_windowHeight", num);
+    }
     if (!cfg.extraArgs.empty()) { extra += L" "; extra += cfg.extraArgs; }
 
     g_cmdW = std::wstring(GetCommandLineW()) + extra;
@@ -353,6 +366,48 @@ DWORD WINAPI CameraThread(LPVOID) {
     }
 }
 
+struct WindowSearch { HWND best; long long area; };
+
+BOOL CALLBACK FindGameWindow(HWND h, LPARAM lp) {
+    auto* ws = (WindowSearch*)lp;
+    DWORD pid;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    RECT r;
+    GetWindowRect(h, &r);
+    long long area = (long long)(r.right - r.left) * (r.bottom - r.top);
+    if (area > ws->area) *ws = {h, area};
+    return TRUE;
+}
+
+// The game recreates or restyles its window on mode changes, so keep enforcing the
+// borderless style; following the window's current monitor makes monitor switches work.
+DWORD WINAPI BorderlessThread(LPVOID) {
+    HWND fixed = nullptr;
+    for (;;) {
+        Sleep(500);
+        WindowSearch ws{};
+        EnumWindows(FindGameWindow, (LPARAM)&ws);
+        HWND h = ws.best;
+        if (!h || IsIconic(h)) continue;
+        MONITORINFO mi{sizeof(mi)};
+        if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi)) continue;
+        const LONG frame = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        const LONG exFrame = WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE;
+        LONG style = GetWindowLongW(h, GWL_STYLE), ex = GetWindowLongW(h, GWL_EXSTYLE);
+        RECT r;
+        GetWindowRect(h, &r);
+        if (!(style & frame) && !(ex & exFrame) && EqualRect(&r, &mi.rcMonitor)) continue;
+        SetWindowLongW(h, GWL_STYLE, (style & ~frame) | WS_POPUP);
+        SetWindowLongW(h, GWL_EXSTYLE, ex & ~exFrame);
+        const RECT& m = mi.rcMonitor;
+        SetWindowPos(h, nullptr, m.left, m.top, m.right - m.left, m.bottom - m.top,
+                     SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER);
+        if (h != fixed) Log("borderless: window %p set to %ldx%ld at %ld,%ld", h, m.right - m.left, m.bottom - m.top, m.left, m.top);
+        fixed = h;
+    }
+}
+
 void Init() {
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(g_self, path, MAX_PATH);
@@ -365,6 +420,8 @@ void Init() {
     ApplyCommandLine();
     Log("camera: camera sway %.2f, scene shake %.2f", cfg.cameraSway, cfg.sceneShake);
     if (HANDLE t = CreateThread(nullptr, 0, CameraThread, nullptr, 0, nullptr)) CloseHandle(t);
+    if (cfg.borderless)
+        if (HANDLE t = CreateThread(nullptr, 0, BorderlessThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
 }  // namespace
