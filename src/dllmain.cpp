@@ -29,6 +29,7 @@ struct Config {
     bool removeCutsceneBars = true;
     float sceneShake = 1.0f;
     float cameraSway = 0.5f;
+    float fovScale = 1.0f;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
 } cfg;
@@ -63,6 +64,7 @@ void LoadConfig() {
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
     cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 1.0f, ini);
     cfg.cameraSway = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
+    cfg.fovScale = IniFloat(L"FOV", L"Scale", 1.0f, ini);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
         {L"Console", L"com_allowConsole"},     {L"SkipIntroVideo", L"com_skipIntroVideo"},
@@ -270,6 +272,50 @@ bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
     return true;
 }
 
+// Projection inputs handed back to the FOV trampoline; they live in the trampoline page
+// because the trampoline reads them rip-relative.
+float* g_fovOut;
+
+// Scale the tangent rather than the angle, so zoomed-in aiming views stay proportional.
+float ScaleFov(float deg) {
+    if (cfg.fovScale == 1.0f || deg <= 0.0f || deg >= 179.0f) return deg;
+    const float k = 3.14159265f / 360.0f;
+    float out = atanf(tanf(deg * k) * cfg.fovScale) / k;
+    return out < 179.0f ? out : 179.0f;
+}
+
+void AdjustFov(const uint8_t* view) {
+    g_fovOut[0] = ScaleFov(*(const float*)(view + 0x26c));
+    g_fovOut[1] = ScaleFov(*(const float*)(view + 0x270));
+}
+
+// idRenderWorldLocal::RenderScene builds the projection from the view's fov_x (+0x26c)
+// and fov_y (+0x270); swap in scaled copies there without touching the view itself.
+bool HookFov(const std::vector<Section>& text, uint8_t* page) {
+    uint8_t* at = FindPattern(text,
+        "F3 0F 10 87 78 02 00 00 F3 0F 10 9F 74 02 00 00 F3 0F 10 97 70 02 00 00 49 8B CC "
+        "F3 0F 10 8F 6C 02 00 00 F3 44 0F 11 44 24 30 F3 0F 11 74 24 28 F3 0F 11 44 24 20");
+    if (!at) { Log("fov: code not found"); return false; }
+    g_fovOut = (float*)(page + 512);
+    Emitter e{page + 528};
+    uint8_t* code = e.p;
+    void* fn = (void*)&AdjustFov;
+    e.bytes({0x48, 0x83, 0xEC, 0x20});                       // sub rsp, 20h
+    e.bytes({0x48, 0x8B, 0xCF});                             // mov rcx, rdi
+    e.bytes({0x48, 0xB8}); e.raw(&fn, 8);                    // mov rax, AdjustFov
+    e.bytes({0xFF, 0xD0});                                   // call rax
+    e.bytes({0x48, 0x83, 0xC4, 0x20});                       // add rsp, 20h
+    e.raw(at, 16);                                           // movss xmm0/xmm3 from the view
+    e.bytes({0xF3, 0x0F, 0x10, 0x15}); e.ripRel(g_fovOut + 1);  // movss xmm2, [fov_y]
+    e.raw(at + 24, 3);                                       // mov rcx, r12
+    e.bytes({0xF3, 0x0F, 0x10, 0x0D}); e.ripRel(g_fovOut);   // movss xmm1, [fov_x]
+    e.raw(at + 35, 19);                                      // stack argument stores
+    e.jmpAbs(at + 54);
+    PatchJmp(at, 8, code);
+    Log("fov: hooked at %p, scale %.2f", at, cfg.fovScale);
+    return true;
+}
+
 // SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
 DWORD WINAPI CameraThread(LPVOID) {
     auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
@@ -280,6 +326,7 @@ DWORD WINAPI CameraThread(LPVOID) {
     for (int i = 0; i < 1200 && !FindPattern(text, probe); i++) Sleep(100);
     bool ok = HookHandheldShake(text, page);
     ok |= HookHeadBob(text, page);
+    ok |= HookFov(text, page);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
@@ -302,7 +349,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         LoadConfig();
         if (g_handheldScale) *g_handheldScale = cfg.sceneShake;
         if (g_bobScale) *g_bobScale = cfg.cameraSway;
-        Log("ini reloaded: camera sway %.2f, scene shake %.2f", cfg.cameraSway, cfg.sceneShake);
+        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f", cfg.cameraSway, cfg.sceneShake, cfg.fovScale);
     }
 }
 

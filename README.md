@@ -27,7 +27,7 @@ WINEDLLOVERRIDES="winmm=n,b" %command%
 
 ## Configuration
 
-Every option in `EvilWithinFix.ini` has a one-line explanation. The defaults:
+Every option in `EvilWithinFix.ini`, the defaults:
 
 | Section | Option | Default | Effect |
 | --- | --- | --- | --- |
