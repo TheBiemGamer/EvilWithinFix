@@ -29,6 +29,7 @@ struct Config {
     bool removeCutsceneBars = true;
     float handheldShake = 0.5f;
     float headBob = 0.5f;
+    std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
 } cfg;
 
@@ -62,6 +63,17 @@ void LoadConfig() {
     cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
     cfg.handheldShake = IniFloat(L"Camera", L"HandheldShake", 0.5f, ini);
     cfg.headBob = IniFloat(L"Camera", L"HeadBob", 0.5f, ini);
+    // ini key -> cvar; an empty value leaves the game's own setting alone
+    static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
+        {L"Console", L"com_allowConsole"},     {L"SkipIntroVideo", L"com_skipIntroVideo"},
+        {L"Anisotropy", L"vt_maxAniso"},       {L"VSync", L"r_swapInterval"},
+        {L"SkipGlare", L"r_skipGlare"},        {L"MouseSmoothing", L"m_smooth"},
+    };
+    cfg.tweaks.clear();
+    for (auto& [key, cvar] : tweakKeys) {
+        std::wstring v = IniStr(L"Tweaks", key, L"", ini);
+        if (!v.empty()) cfg.tweaks.emplace_back(cvar, v);
+    }
     cfg.extraArgs = IniStr(L"Console", L"ExtraArgs", L"", ini);
 }
 
@@ -154,6 +166,7 @@ void AppendArg(std::wstring& s, const wchar_t* name, const wchar_t* value) {
 
 void ApplyCommandLine() {
     std::wstring extra;
+    for (auto& [cvar, v] : cfg.tweaks) AppendArg(extra, cvar, v.c_str());
     if (cfg.ultrawide && cfg.removeCutsceneBars) AppendArg(extra, L"r_letterBoxMode", L"0");
     if (!cfg.extraArgs.empty()) { extra += L" "; extra += cfg.extraArgs; }
 
