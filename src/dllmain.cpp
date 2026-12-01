@@ -57,7 +57,12 @@ bool IniBool(const IniSection& sec, const char* key, bool def) {
     if (v.empty()) return def;
     return v == "1" || _stricmp(v.c_str(), "true") == 0;
 }
-std::wstring Widen(const std::string& s) { return std::wstring(s.begin(), s.end()); }
+// The ANSI code page, as GetPrivateProfileString used before.
+std::wstring Widen(const std::string& s) {
+    std::wstring w(MultiByteToWideChar(CP_ACP, 0, s.data(), (int)s.size(), nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, s.data(), (int)s.size(), w.data(), (int)w.size());
+    return w;
+}
 
 void LoadConfig() {
     inipp::Ini<char> ini;
@@ -162,8 +167,6 @@ void ApplyUltrawide() {
 std::wstring& g_cmdW = *new std::wstring;
 std::string& g_cmdA = *new std::string;
 
-// Runs inside DllMain, where safetyhook's thread freezing could deadlock on the loader lock,
-// so this is a plain overwrite instead.
 void HookReturnPtr(void* fn, const void* value) {
     uint8_t stub[12] = {0x48, 0xB8};  // mov rax, imm64; ret
     memcpy(stub + 2, &value, 8);
@@ -212,8 +215,10 @@ void ApplyCommandLine() {
     Log("command line: %s", g_cmdA.c_str());
 }
 
-// Hooks stay installed for the life of the process.
-SafetyHookMid g_shakeHook, g_bobHook, g_fovHook;
+// Never freed: unhooking at DLL detach would run after safetyhook's own statics are gone.
+SafetyHookMid& g_shakeHook = *new SafetyHookMid;
+SafetyHookMid& g_bobHook = *new SafetyHookMid;
+SafetyHookMid& g_fovHook = *new SafetyHookMid;
 // Frame counters, logged to show each hook actually runs.
 std::atomic<long> g_shakeFrames, g_bobFrames;
 
