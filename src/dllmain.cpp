@@ -301,20 +301,22 @@ bool HookFov(const std::vector<Section>& text) {
 }
 
 // idUsercmdGenLocal::MouseMove multiplies the mouse delta by m_sensitivity and a
-// per-frame scale at +0x604 that the game lowers while aiming.
+// per-frame scale at +0x604 that the game lowers while aiming. The controller code reads
+// the same field, so the hook cancels it in the multiplier instead of changing the field.
 bool HookAimSensitivity(const std::vector<Section>& text) {
     uint8_t* m = FindPattern(text,
         "F3 0F 10 05 ?? ?? ?? ?? F3 0F 59 83 04 06 00 00 F3 0F 59 F8 F3 0F 59 F0");
     if (!m) { Log("aim sensitivity: code not found"); return false; }
     uint8_t* at = m + 8;
     g_mouseHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
-        float* scale = (float*)(c.rbx + 0x604);
+        float scale = *(float*)(c.rbx + 0x604);
         static float logged = 1.0f;
-        if (*scale != 1.0f && *scale != logged) {
-            logged = *scale;
+        if (scale != 1.0f && scale != logged) {
+            logged = scale;
             Log("aim sensitivity: game uses %.3f while aiming", logged);
         }
-        if (*scale != 1.0f && cfg.aimSensitivity > 0.0f) *scale = cfg.aimSensitivity;
+        float aim = cfg.aimSensitivity;
+        if (scale > 0.0f && scale != 1.0f && aim > 0.0f) c.xmm0.f32[0] *= aim / scale;
     });
     if (!g_mouseHook) { Log("aim sensitivity: hook failed at %p", at); return false; }
     Log("aim sensitivity: hooked at %p", at);
