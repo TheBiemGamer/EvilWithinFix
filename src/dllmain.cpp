@@ -33,11 +33,12 @@ struct Config {
     bool ultrawide = true;
     int width = 0, height = 0;
     bool removeCutsceneBars = true;
-    float sceneShake = 1.0f;
-    float cameraSway = 0.5f;
-    float fovScale = 1.0f;
-    float aimSensitivity = 0.0f;
-    bool fixMenuCursor = true;
+    // Live settings: the ini reload thread writes them while game hooks read them.
+    std::atomic<float> sceneShake = 1.0f;
+    std::atomic<float> cameraSway = 0.5f;
+    std::atomic<float> fovScale = 1.0f;
+    std::atomic<float> aimSensitivity = 0.0f;
+    std::atomic<bool> fixMenuCursor = true;
     bool borderless = true;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
@@ -277,9 +278,10 @@ bool HookCameraSway(const std::vector<Section>& text) {
 
 // Scale the tangent rather than the angle, so zoomed-in aiming views stay proportional.
 float ScaleFov(float deg) {
-    if (cfg.fovScale == 1.0f || deg <= 0.0f || deg >= 179.0f) return deg;
+    float scale = cfg.fovScale;
+    if (scale == 1.0f || deg <= 0.0f || deg >= 179.0f) return deg;
     const float k = 3.14159265f / 360.0f;
-    float out = atanf(tanf(deg * k) * cfg.fovScale) / k;
+    float out = atanf(tanf(deg * k) * scale) / k;
     return out < 179.0f ? out : 179.0f;
 }
 
@@ -296,7 +298,7 @@ bool HookFov(const std::vector<Section>& text) {
         c.xmm2.f32[0] = ScaleFov(c.xmm2.f32[0]);
     });
     if (!g_fovHook) { Log("fov: hook failed at %p", at); return false; }
-    Log("fov: hooked at %p, scale %.2f", at, cfg.fovScale);
+    Log("fov: hooked at %p, scale %.2f", at, cfg.fovScale.load());
     return true;
 }
 
@@ -385,7 +387,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         last = fa.ftLastWriteTime;
         if (first) continue;
         LoadConfig();
-        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f, fix menu cursor %d", cfg.cameraSway, cfg.sceneShake, cfg.fovScale, cfg.aimSensitivity, cfg.fixMenuCursor);
+        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f, fix menu cursor %d", cfg.cameraSway.load(), cfg.sceneShake.load(), cfg.fovScale.load(), cfg.aimSensitivity.load(), (int)cfg.fixMenuCursor.load());
     }
 }
 
@@ -444,7 +446,7 @@ void Init() {
     Log("EvilWithinFix " EWF_VERSION);
     ApplyUltrawide();
     ApplyCommandLine();
-    Log("camera: camera sway %.2f, scene shake %.2f", cfg.cameraSway, cfg.sceneShake);
+    Log("camera: camera sway %.2f, scene shake %.2f", cfg.cameraSway.load(), cfg.sceneShake.load());
     if (HANDLE t = CreateThread(nullptr, 0, CameraThread, nullptr, 0, nullptr)) CloseHandle(t);
     if (cfg.borderless)
         if (HANDLE t = CreateThread(nullptr, 0, BorderlessThread, nullptr, 0, nullptr)) CloseHandle(t);
