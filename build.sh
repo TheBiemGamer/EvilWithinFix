@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 UAL_VERSION=v10.0.5
-SAFETYHOOK_VERSION=v0.7.0  # bundles Zydis v4.1.0
+SAFETYHOOK_VERSION=v0.7.0  # bundles Zydis v4.0.0
 INIPP_COMMIT=3f224f1eed7a67d5d7e5fc8cab72de02a056b966
 
 if [ ! -f external/safetyhook/safetyhook.cpp ]; then
@@ -30,7 +30,7 @@ cp EvilWithinFix.ini LICENSE dist/
 # The release ships these libraries in binary form, so their licenses go with it.
 license() { [ -f "dist/LICENSE-$1.txt" ] || curl -sfL -o "dist/LICENSE-$1.txt" "$2" || { echo "could not download the $1 license" >&2; exit 1; }; }
 license safetyhook "https://raw.githubusercontent.com/cursey/safetyhook/$SAFETYHOOK_VERSION/LICENSE"
-license Zydis "https://raw.githubusercontent.com/zyantific/zydis/v4.1.0/LICENSE"
+license Zydis "https://raw.githubusercontent.com/zyantific/zydis/v4.0.0/LICENSE"
 license inipp "https://raw.githubusercontent.com/mcmtroffaes/inipp/$INIPP_COMMIT/LICENSE.txt"
 license UltimateASILoader "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/$UAL_VERSION/license"
 if [ ! -f dist/winmm.dll ]; then

@@ -255,7 +255,9 @@ bool HookCameraSway(const std::vector<Section>& text) {
         "48 8D BE 98 00 00 00 48 8D 54 24 20 48 8B CF 0F 28 F0 E8 ?? ?? ?? ?? "
         "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE");
     if (!m) { Log("camera sway: code not found"); return false; }
-    uint8_t* at = m + 18;  // the call right after movaps xmm6, xmm0
+    // After the call, so its return address stays in game code for stack unwinding;
+    // xmm6 is callee-saved, so the call leaves the weight unchanged.
+    uint8_t* at = m + 23;
     g_bobHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
         c.xmm6.f32[0] *= cfg.cameraSway;
         g_bobFrames++;
