@@ -36,6 +36,7 @@ struct Config {
     float sceneShake = 1.0f;
     float cameraSway = 0.5f;
     float fovScale = 1.0f;
+    float aimSensitivity = 0.0f;
     bool borderless = true;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
@@ -78,6 +79,7 @@ void LoadConfig() {
     cfg.sceneShake = IniFloat(s["Camera"], "SceneShake", 1.0f);
     cfg.cameraSway = IniFloat(s["Camera"], "CameraSway", 0.5f);
     cfg.fovScale = IniFloat(s["FOV"], "Scale", 1.0f);
+    cfg.aimSensitivity = IniFloat(s["Mouse"], "AimSensitivity", 0.0f);
     cfg.borderless = IniBool(s["Display"], "Borderless", true);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const char*, const wchar_t*> tweakKeys[] = {
@@ -219,6 +221,7 @@ void ApplyCommandLine() {
 SafetyHookMid& g_shakeHook = *new SafetyHookMid;
 SafetyHookMid& g_bobHook = *new SafetyHookMid;
 SafetyHookMid& g_fovHook = *new SafetyHookMid;
+SafetyHookMid& g_mouseHook = *new SafetyHookMid;
 // Frame counters, logged to show each hook actually runs.
 std::atomic<long> g_shakeFrames, g_bobFrames;
 
@@ -292,6 +295,27 @@ bool HookFov(const std::vector<Section>& text) {
     return true;
 }
 
+// idUsercmdGenLocal::MouseMove multiplies the mouse delta by m_sensitivity and a
+// per-frame scale at +0x604 that the game lowers while aiming.
+bool HookAimSensitivity(const std::vector<Section>& text) {
+    uint8_t* m = FindPattern(text,
+        "F3 0F 10 05 ?? ?? ?? ?? F3 0F 59 83 04 06 00 00 F3 0F 59 F8 F3 0F 59 F0");
+    if (!m) { Log("aim sensitivity: code not found"); return false; }
+    uint8_t* at = m + 8;
+    g_mouseHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
+        float* scale = (float*)(c.rbx + 0x604);
+        static float logged = 1.0f;
+        if (*scale != 1.0f && *scale != logged) {
+            logged = *scale;
+            Log("aim sensitivity: game uses %.3f while aiming", logged);
+        }
+        if (*scale != 1.0f && cfg.aimSensitivity > 0.0f) *scale = cfg.aimSensitivity;
+    });
+    if (!g_mouseHook) { Log("aim sensitivity: hook failed at %p", at); return false; }
+    Log("aim sensitivity: hooked at %p", at);
+    return true;
+}
+
 // SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
 DWORD WINAPI CameraThread(LPVOID) {
     auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
@@ -301,6 +325,7 @@ DWORD WINAPI CameraThread(LPVOID) {
     bool ok = HookSceneShake(text);
     ok |= HookCameraSway(text);
     ok |= HookFov(text);
+    ok |= HookAimSensitivity(text);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
@@ -321,7 +346,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         last = fa.ftLastWriteTime;
         if (first) continue;
         LoadConfig();
-        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f", cfg.cameraSway, cfg.sceneShake, cfg.fovScale);
+        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f", cfg.cameraSway, cfg.sceneShake, cfg.fovScale, cfg.aimSensitivity);
     }
 }
 
