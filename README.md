@@ -42,7 +42,7 @@ The settings in `EvilWithinFix.ini` and their defaults:
 | Camera | `CameraSway` | 0.5 | 1 = game default, 0 = off |
 | Camera | `SceneShake` | 1 | 1 = game default, 0 = off |
 | FOV | `Scale` | 1 | 1.2 = 20% wider |
-| Mouse | `AimSensitivity` | 0.35 | Sensitivity while aiming, 1 = the same as normal |
+| Mouse | `AimSensitivity` | 0 | Sensitivity while aiming: 0 = game default (0.35), 1 = the same as normal |
 | Tweaks | `Console` | 1 | Developer console on the Insert key |
 | Tweaks | `SkipIntroVideo` | 1 | Skip the video before the main menu |
 | Tweaks | `Anisotropy` | 4 | 4x, the engine maximum |
