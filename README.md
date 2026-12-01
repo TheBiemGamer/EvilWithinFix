@@ -67,7 +67,7 @@ Building needs [Zig](https://ziglang.org) as the cross-compiler, curl, and the G
 ./build.sh
 ```
 
-The files go to `dist/`, together with the license of each included library.
+The files go to `dist/`, with the licenses of the included libraries in `THIRD-PARTY-NOTICES.txt`.
 
 ## Credits
 

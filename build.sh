@@ -27,12 +27,27 @@ zig c++ -target x86_64-windows-gnu -shared -O2 -s -ffunction-sections -fdata-sec
   -o dist/EvilWithinFix.asi src/dllmain.cpp external/safetyhook/safetyhook.cpp build/zydis.o -luser32
 rm -f dist/*.lib dist/*.pdb
 cp EvilWithinFix.ini LICENSE dist/
-# The release ships these libraries in binary form, so their licenses go with it.
-license() { [ -f "dist/LICENSE-$1.txt" ] || curl -sfL -o "dist/LICENSE-$1.txt" "$2" || { echo "could not download the $1 license" >&2; exit 1; }; }
-license safetyhook "https://raw.githubusercontent.com/cursey/safetyhook/$SAFETYHOOK_VERSION/LICENSE"
-license Zydis "https://raw.githubusercontent.com/zyantific/zydis/v4.0.0/LICENSE"
-license inipp "https://raw.githubusercontent.com/mcmtroffaes/inipp/$INIPP_COMMIT/LICENSE.txt"
-license UltimateASILoader "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/$UAL_VERSION/license"
+# The release ships these libraries in binary form, so their licenses go with it, in one file.
+mkdir -p build/licenses
+notice() {
+  f="build/licenses/$1.txt"
+  [ -s "$f" ] || curl -sfL -o "$f" "$3" || { echo "could not download the $1 license" >&2; exit 1; }
+  printf '%s\n%s\n\n' "$1" "$2"
+  cat "$f"
+  printf '\n\n'
+}
+{
+  echo "EvilWithinFix includes the following third-party software."
+  echo
+  notice "Ultimate ASI Loader $UAL_VERSION (winmm.dll)" "https://github.com/ThirteenAG/Ultimate-ASI-Loader" \
+    "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/$UAL_VERSION/license"
+  notice "safetyhook $SAFETYHOOK_VERSION" "https://github.com/cursey/safetyhook" \
+    "https://raw.githubusercontent.com/cursey/safetyhook/$SAFETYHOOK_VERSION/LICENSE"
+  notice "Zydis v4.0.0" "https://github.com/zyantific/zydis" \
+    "https://raw.githubusercontent.com/zyantific/zydis/v4.0.0/LICENSE"
+  notice "inipp" "https://github.com/mcmtroffaes/inipp" \
+    "https://raw.githubusercontent.com/mcmtroffaes/inipp/$INIPP_COMMIT/LICENSE.txt"
+} > dist/THIRD-PARTY-NOTICES.txt
 if [ ! -f dist/winmm.dll ]; then
   tmp=$(mktemp -d)
   gh release download "$UAL_VERSION" -R ThirteenAG/Ultimate-ASI-Loader -p 'Ultimate-ASI-Loader_x64.zip' -D "$tmp"
