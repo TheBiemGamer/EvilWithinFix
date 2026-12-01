@@ -37,6 +37,7 @@ struct Config {
     float cameraSway = 0.5f;
     float fovScale = 1.0f;
     float aimSensitivity = 0.0f;
+    bool fixMenuCursor = true;
     bool borderless = true;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
@@ -80,6 +81,7 @@ void LoadConfig() {
     cfg.cameraSway = IniFloat(s["Camera"], "CameraSway", 0.5f);
     cfg.fovScale = IniFloat(s["FOV"], "Scale", 1.0f);
     cfg.aimSensitivity = IniFloat(s["Mouse"], "AimSensitivity", 0.0f);
+    cfg.fixMenuCursor = IniBool(s["Mouse"], "FixMenuCursor", true);
     cfg.borderless = IniBool(s["Display"], "Borderless", true);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const char*, const wchar_t*> tweakKeys[] = {
@@ -222,8 +224,11 @@ SafetyHookMid& g_shakeHook = *new SafetyHookMid;
 SafetyHookMid& g_bobHook = *new SafetyHookMid;
 SafetyHookMid& g_fovHook = *new SafetyHookMid;
 SafetyHookMid& g_mouseHook = *new SafetyHookMid;
+SafetyHookMid& g_menuMouseHook = *new SafetyHookMid;
 // Frame counters, logged to show each hook actually runs.
 std::atomic<long> g_shakeFrames, g_bobFrames;
+// Menu mouse events, and how many the game would have rounded to no movement on an axis.
+std::atomic<long> g_menuMoves, g_menuMovesLost;
 
 // Some frames apply the shake without rewriting it, so remember the game's values
 // and rescale those instead of compounding the scale on our own output.
@@ -316,6 +321,32 @@ bool HookAimSensitivity(const std::vector<Section>& text) {
     return true;
 }
 
+// The menu scales each mouse event by m_menu_sensitivity and truncates it to whole pixels,
+// so small events are lost; carry the remainder to the next event instead.
+bool HookMenuCursor(const std::vector<Section>& text) {
+    uint8_t* at = FindPattern(text,
+        "0F 28 CA F3 0F 59 48 30 66 0F 6E 44 24 64 0F 5B C0 F3 0F 59 C8 F3 0F 2C C9 89 4C 24 64");
+    if (!at) { Log("menu cursor: code not found"); return false; }
+    static uintptr_t resume = (uintptr_t)at + 55;  // past the y conversion
+    g_menuMouseHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
+        static float restX, restY;
+        float scale = c.xmm2.f32[0] * *(float*)(c.rax + 0x30);
+        int* d = (int*)(c.rsp + 0x64);
+        if ((d[0] && (int)(d[0] * scale) == 0) || (d[1] && (int)(d[1] * scale) == 0)) g_menuMovesLost++;
+        g_menuMoves++;
+        if (!cfg.fixMenuCursor) { restX = restY = 0.0f; return; }
+        float x = d[0] * scale + restX, y = d[1] * scale + restY;
+        d[0] = (int)x;
+        d[1] = (int)y;
+        restX = x - d[0];
+        restY = y - d[1];
+        c.rip = resume;
+    });
+    if (!g_menuMouseHook) { Log("menu cursor: hook failed at %p", at); return false; }
+    Log("menu cursor: hooked at %p", at);
+    return true;
+}
+
 // SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
 DWORD WINAPI CameraThread(LPVOID) {
     auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
@@ -326,11 +357,12 @@ DWORD WINAPI CameraThread(LPVOID) {
     ok |= HookCameraSway(text);
     ok |= HookFov(text);
     ok |= HookAimSensitivity(text);
+    ok |= HookMenuCursor(text);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
     FILETIME last{};
-    long loggedShake = 0, loggedBob = 0;
+    long loggedShake = 0, loggedBob = 0, loggedMenu = 0;
     for (int tick = 1;; tick++) {
         Sleep(1000);
         long shake = g_shakeFrames, bob = g_bobFrames;
@@ -339,6 +371,11 @@ DWORD WINAPI CameraThread(LPVOID) {
             loggedShake = shake;
             loggedBob = bob;
         }
+        long menu = g_menuMoves;
+        if (tick % 10 == 0 && menu != loggedMenu) {
+            Log("menu mouse events: %ld, %ld would have lost an axis to rounding", menu, (long)g_menuMovesLost);
+            loggedMenu = menu;
+        }
         WIN32_FILE_ATTRIBUTE_DATA fa;
         if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &fa)) continue;
         if (CompareFileTime(&fa.ftLastWriteTime, &last) == 0) continue;
@@ -346,7 +383,7 @@ DWORD WINAPI CameraThread(LPVOID) {
         last = fa.ftLastWriteTime;
         if (first) continue;
         LoadConfig();
-        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f", cfg.cameraSway, cfg.sceneShake, cfg.fovScale, cfg.aimSensitivity);
+        Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f, fix menu cursor %d", cfg.cameraSway, cfg.sceneShake, cfg.fovScale, cfg.aimSensitivity, cfg.fixMenuCursor);
     }
 }
 
