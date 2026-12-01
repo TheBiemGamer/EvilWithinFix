@@ -2,6 +2,8 @@
 
 A fix for the Steam version of **The Evil Within**. It adds ultrawide support, borderless fullscreen and an FOV setting, and it reduces the camera sway.
 
+![Gameplay at 3440x1440. Top: the game without the fix, a 16:9 image with black bars at the sides. Bottom: with EvilWithinFix, the full 21:9 width.](docs/gameplay-comparison.jpg)
+
 ## Features
 
 - Correct ultrawide aspect ratio, without black bars in cutscenes
@@ -14,7 +16,7 @@ Camera and FOV changes apply while the game runs.
 
 ## Installation
 
-1. Download the latest release.
+1. Download the zip from the [latest release](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest).
 2. Extract `EvilWithinFix.asi`, `EvilWithinFix.ini` and `winmm.dll` into the game folder, next to `EvilWithin.exe`.
 3. Change the settings in `EvilWithinFix.ini` if you want.
 
@@ -50,6 +52,8 @@ The settings in `EvilWithinFix.ini` and their defaults:
 Unlocking the framerate (`VSync=0`) can make enemy attacks drain health slightly faster.
 
 The game saves the `[Tweaks]` values and the borderless window settings in its own config. An empty tweak keeps the last saved value. After `Borderless=0`, turn Fullscreen on in the game menu.
+
+![The same spot at FOV Scale 1.0 (top) and 1.2 (bottom).](docs/fov-comparison.jpg)
 
 ## Troubleshooting
 
