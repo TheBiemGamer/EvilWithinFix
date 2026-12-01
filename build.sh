@@ -8,7 +8,8 @@ INIPP_COMMIT=3f224f1eed7a67d5d7e5fc8cab72de02a056b966
 
 if [ ! -f external/safetyhook/safetyhook.cpp ]; then
   mkdir -p external/safetyhook
-  gh release download "$SAFETYHOOK_VERSION" -R cursey/safetyhook -p 'safetyhook-amalgamated-zydis.zip' -D external --clobber
+  curl -sfL -o external/safetyhook-amalgamated-zydis.zip \
+    "https://github.com/cursey/safetyhook/releases/download/$SAFETYHOOK_VERSION/safetyhook-amalgamated-zydis.zip"
   unzip -q -o external/safetyhook-amalgamated-zydis.zip -d external/safetyhook
   rm external/safetyhook-amalgamated-zydis.zip
 fi
@@ -50,7 +51,8 @@ notice() {
 } > dist/THIRD-PARTY-NOTICES.txt
 if [ ! -f dist/winmm.dll ]; then
   tmp=$(mktemp -d)
-  gh release download "$UAL_VERSION" -R ThirteenAG/Ultimate-ASI-Loader -p 'Ultimate-ASI-Loader_x64.zip' -D "$tmp"
+  curl -sfL -o "$tmp/Ultimate-ASI-Loader_x64.zip" \
+    "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/$UAL_VERSION/Ultimate-ASI-Loader_x64.zip"
   unzip -q -o "$tmp/Ultimate-ASI-Loader_x64.zip" -d "$tmp/ual"
   cp "$(find "$tmp/ual" -iname 'dinput8.dll' -o -iname 'winmm.dll' | head -1)" dist/winmm.dll
   rm -rf "$tmp"

@@ -61,7 +61,7 @@ The fix writes `EvilWithinFix.log` next to the game exe. Each feature logs wheth
 
 ## Building
 
-Building needs [Zig](https://ziglang.org) as the cross-compiler, curl, and the GitHub CLI. The script downloads safetyhook, inipp and the ASI loader at fixed versions:
+Building needs [Zig](https://ziglang.org) as the cross-compiler, plus curl and unzip. The script downloads safetyhook, inipp and the ASI loader at fixed versions:
 
 ```sh
 ./build.sh
