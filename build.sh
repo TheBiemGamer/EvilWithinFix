@@ -3,12 +3,36 @@ set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 UAL_VERSION=v10.0.5
-mkdir -p dist
-zig c++ -target x86_64-windows-gnu -shared -O2 -s \
-  -DEWF_VERSION="\"$VERSION\"" -std=c++20 \
-  -o dist/EvilWithinFix.asi src/dllmain.cpp -luser32
+SAFETYHOOK_VERSION=v0.7.0
+INIPP_COMMIT=3f224f1eed7a67d5d7e5fc8cab72de02a056b966
+
+if [ ! -f external/safetyhook/safetyhook.cpp ]; then
+  mkdir -p external/safetyhook
+  gh release download "$SAFETYHOOK_VERSION" -R cursey/safetyhook -p 'safetyhook-amalgamated-zydis.zip' -D external --clobber
+  unzip -q -o external/safetyhook-amalgamated-zydis.zip -d external/safetyhook
+  rm external/safetyhook-amalgamated-zydis.zip
+fi
+if [ ! -f external/inipp/inipp.h ]; then
+  mkdir -p external/inipp
+  curl -sfL -o external/inipp/inipp.h "https://raw.githubusercontent.com/mcmtroffaes/inipp/$INIPP_COMMIT/inipp/inipp.h"
+fi
+
+mkdir -p dist build
+# Zydis is C; compiled on its own so it does not get C++ flags.
+[ -f build/zydis.o ] || zig cc -target x86_64-windows-gnu -O2 -ffunction-sections -fdata-sections -Iexternal/safetyhook -c -o build/zydis.o external/safetyhook/Zydis.c
+zig c++ -target x86_64-windows-gnu -shared -O2 -s -ffunction-sections -fdata-sections \
+  -Wl,--gc-sections \
+  -DEWF_VERSION="\"$VERSION\"" -std=c++23 \
+  -Iexternal/safetyhook -Iexternal/inipp \
+  -o dist/EvilWithinFix.asi src/dllmain.cpp external/safetyhook/safetyhook.cpp build/zydis.o -luser32
 rm -f dist/*.lib dist/*.pdb
-cp EvilWithinFix.ini dist/
+cp EvilWithinFix.ini LICENSE dist/
+# The release ships these libraries in binary form, so their licenses go with it.
+license() { [ -f "dist/LICENSE-$1.txt" ] || curl -sfL -o "dist/LICENSE-$1.txt" "$2" || { echo "could not download the $1 license" >&2; exit 1; }; }
+license safetyhook "https://raw.githubusercontent.com/cursey/safetyhook/$SAFETYHOOK_VERSION/LICENSE"
+license Zydis "https://raw.githubusercontent.com/zyantific/zydis/master/LICENSE"
+license inipp "https://raw.githubusercontent.com/mcmtroffaes/inipp/$INIPP_COMMIT/LICENSE.txt"
+license UltimateASILoader "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/$UAL_VERSION/license"
 if [ ! -f dist/winmm.dll ]; then
   tmp=$(mktemp -d)
   gh release download "$UAL_VERSION" -R ThirteenAG/Ultimate-ASI-Loader -p 'Ultimate-ASI-Loader_x64.zip' -D "$tmp"

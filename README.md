@@ -61,17 +61,19 @@ The fix writes `EvilWithinFix.log` next to the game exe. Each feature logs wheth
 
 ## Building
 
-Building needs [Zig](https://ziglang.org) as the cross-compiler and the GitHub CLI to download the ASI loader:
+Building needs [Zig](https://ziglang.org) as the cross-compiler, curl, and the GitHub CLI. The script downloads safetyhook, inipp and the ASI loader at fixed versions:
 
 ```sh
 ./build.sh
 ```
 
-The files go to `dist/`.
+The files go to `dist/`, together with the license of each included library.
 
 ## Credits
 
 - [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG, which loads the fix.
+- [safetyhook](https://github.com/cursey/safetyhook) by cursey, used for the code hooks, with [Zydis](https://github.com/zyantific/zydis) by zyantific.
+- [inipp](https://github.com/mcmtroffaes/inipp) by Matthias C. M. Troffaes, which reads the ini file.
 - [SUWSF](https://github.com/PhantomGamers/SUWSF) by PhantomGamers, whose aspect ratio patch the ultrawide fix is based on.
 - [Steamless](https://github.com/atom0s/Steamless) by atom0s, used to analyze the game executable.
 - The Steam community guide that documented the console commands in `[Tweaks]`.

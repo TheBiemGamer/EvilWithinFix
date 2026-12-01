@@ -2,3 +2,5 @@ dist/
 re/
 *.log
 __pycache__/
+external/
+build/

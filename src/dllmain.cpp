@@ -1,10 +1,16 @@
 #include <windows.h>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
+
+#include <inipp.h>
+#include <safetyhook.hpp>
 
 namespace {
 
@@ -35,50 +41,51 @@ struct Config {
     std::wstring extraArgs;
 } cfg;
 
-std::wstring IniStr(const wchar_t* sec, const wchar_t* key, const wchar_t* def, const std::wstring& ini) {
-    wchar_t buf[1024];
-    GetPrivateProfileStringW(sec, key, def, buf, 1024, ini.c_str());
-    std::wstring s = buf;
-    // GetPrivateProfileString keeps trailing ";" comments; strip them
-    size_t c = s.find(L';');
-    if (c != std::wstring::npos) s.resize(c);
-    while (!s.empty() && iswspace(s.back())) s.pop_back();
-    while (!s.empty() && iswspace(s.front())) s.erase(s.begin());
-    return s;
+using IniSection = inipp::Ini<char>::Section;
+
+std::string IniStr(const IniSection& sec, const char* key) {
+    std::string v;
+    inipp::get_value(sec, key, v);
+    return v;
 }
-float IniFloat(const wchar_t* sec, const wchar_t* key, float def, const std::wstring& ini) {
-    std::wstring s = IniStr(sec, key, L"", ini);
-    return s.empty() ? def : wcstof(s.c_str(), nullptr);
+float IniFloat(const IniSection& sec, const char* key, float def) {
+    std::string v = IniStr(sec, key);
+    return v.empty() ? def : strtof(v.c_str(), nullptr);
 }
-bool IniBool(const wchar_t* sec, const wchar_t* key, bool def, const std::wstring& ini) {
-    std::wstring s = IniStr(sec, key, L"", ini);
-    if (s.empty()) return def;
-    return s == L"1" || _wcsicmp(s.c_str(), L"true") == 0;
+bool IniBool(const IniSection& sec, const char* key, bool def) {
+    std::string v = IniStr(sec, key);
+    if (v.empty()) return def;
+    return v == "1" || _stricmp(v.c_str(), "true") == 0;
 }
+std::wstring Widen(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 
 void LoadConfig() {
-    std::wstring ini = g_dir + L"EvilWithinFix.ini";
-    cfg.log = IniBool(L"General", L"Log", true, ini);
-    cfg.ultrawide = IniBool(L"Ultrawide", L"Enabled", true, ini);
-    cfg.width = (int)IniFloat(L"Ultrawide", L"Width", 0, ini);
-    cfg.height = (int)IniFloat(L"Ultrawide", L"Height", 0, ini);
-    cfg.removeCutsceneBars = IniBool(L"Ultrawide", L"RemoveCutsceneBars", true, ini);
-    cfg.sceneShake = IniFloat(L"Camera", L"SceneShake", 1.0f, ini);
-    cfg.cameraSway = IniFloat(L"Camera", L"CameraSway", 0.5f, ini);
-    cfg.fovScale = IniFloat(L"FOV", L"Scale", 1.0f, ini);
-    cfg.borderless = IniBool(L"Display", L"Borderless", true, ini);
+    inipp::Ini<char> ini;
+    std::ifstream file(std::filesystem::path(g_dir + L"EvilWithinFix.ini"));
+    ini.parse(file);
+    ini.strip_trailing_comments();
+    auto& s = ini.sections;
+    cfg.log = IniBool(s["General"], "Log", true);
+    cfg.ultrawide = IniBool(s["Ultrawide"], "Enabled", true);
+    cfg.width = (int)IniFloat(s["Ultrawide"], "Width", 0);
+    cfg.height = (int)IniFloat(s["Ultrawide"], "Height", 0);
+    cfg.removeCutsceneBars = IniBool(s["Ultrawide"], "RemoveCutsceneBars", true);
+    cfg.sceneShake = IniFloat(s["Camera"], "SceneShake", 1.0f);
+    cfg.cameraSway = IniFloat(s["Camera"], "CameraSway", 0.5f);
+    cfg.fovScale = IniFloat(s["FOV"], "Scale", 1.0f);
+    cfg.borderless = IniBool(s["Display"], "Borderless", true);
     // ini key -> cvar; an empty value leaves the game's own setting alone
-    static const std::pair<const wchar_t*, const wchar_t*> tweakKeys[] = {
-        {L"Console", L"com_allowConsole"},     {L"SkipIntroVideo", L"com_skipIntroVideo"},
-        {L"Anisotropy", L"vt_maxAniso"},       {L"VSync", L"r_swapInterval"},
-        {L"SkipGlare", L"r_skipGlare"},        {L"MouseSmoothing", L"m_smooth"},
+    static const std::pair<const char*, const wchar_t*> tweakKeys[] = {
+        {"Console", L"com_allowConsole"},     {"SkipIntroVideo", L"com_skipIntroVideo"},
+        {"Anisotropy", L"vt_maxAniso"},       {"VSync", L"r_swapInterval"},
+        {"SkipGlare", L"r_skipGlare"},        {"MouseSmoothing", L"m_smooth"},
     };
     cfg.tweaks.clear();
     for (auto& [key, cvar] : tweakKeys) {
-        std::wstring v = IniStr(L"Tweaks", key, L"", ini);
-        if (!v.empty()) cfg.tweaks.emplace_back(cvar, v);
+        std::string v = IniStr(s["Tweaks"], key);
+        if (!v.empty()) cfg.tweaks.emplace_back(cvar, Widen(v));
     }
-    cfg.extraArgs = IniStr(L"Console", L"ExtraArgs", L"", ini);
+    cfg.extraArgs = Widen(IniStr(s["Console"], "ExtraArgs"));
 }
 
 struct Section { uint8_t* base; size_t size; };
@@ -155,6 +162,8 @@ void ApplyUltrawide() {
 std::wstring& g_cmdW = *new std::wstring;
 std::string& g_cmdA = *new std::string;
 
+// Runs inside DllMain, where safetyhook's thread freezing could deadlock on the loader lock,
+// so this is a plain overwrite instead.
 void HookReturnPtr(void* fn, const void* value) {
     uint8_t stub[12] = {0x48, 0xB8};  // mov rax, imm64; ret
     memcpy(stub + 2, &value, 8);
@@ -203,41 +212,10 @@ void ApplyCommandLine() {
     Log("command line: %s", g_cmdA.c_str());
 }
 
-// Trampolines need to sit within rel32 range of the game code they jump from.
-uint8_t* AllocNear(void* target, size_t size) {
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    uintptr_t gran = si.dwAllocationGranularity, t = (uintptr_t)target;
-    for (uintptr_t a = (t & ~(gran - 1)) - gran; a > gran && t - a < 0x7ff00000; a -= gran)
-        if (void* p = VirtualAlloc((void*)a, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))
-            return (uint8_t*)p;
-    return nullptr;
-}
-
-struct Emitter {
-    uint8_t* p;
-    void bytes(std::initializer_list<uint8_t> b) { for (uint8_t x : b) *p++ = x; }
-    void raw(const void* src, size_t n) { memcpy(p, src, n); p += n; }
-    void u32(uint32_t v) { memcpy(p, &v, 4); p += 4; }
-    void ripRel(const void* target) { u32((uint32_t)((uint8_t*)target - (p + 4))); }
-    void jmpAbs(const void* to) { bytes({0xFF, 0x25, 0, 0, 0, 0}); memcpy(p, &to, 8); p += 8; }
-};
-
-void PatchJmp(uint8_t* at, size_t len, const void* to) {
-    uint8_t buf[32];
-    memset(buf, 0x90, len);
-    buf[0] = 0xE9;
-    int32_t rel = (int32_t)((const uint8_t*)to - (at + 5));
-    memcpy(buf + 1, &rel, 4);
-    WriteMem(at, buf, len);
-}
-
-// Live scale values, read by the trampolines every frame.
-float* g_handheldScale;
-float* g_bobScale;
-// Frame counters bumped by the trampolines, logged to show each hook actually runs.
-volatile LONG* g_swayFrames;
-volatile LONG* g_bobFrames;
+// Hooks stay installed for the life of the process.
+SafetyHookMid g_shakeHook, g_bobHook, g_fovHook;
+// Frame counters, logged to show each hook actually runs.
+std::atomic<long> g_shakeFrames, g_bobFrames;
 
 // Some frames apply the shake without rewriting it, so remember the game's values
 // and rescale those instead of compounding the scale on our own output.
@@ -247,60 +225,40 @@ void ScaleSceneShake(uint8_t* view) {
     for (int i = 0; i < 6; i++) {
         float* f = (float*)(view + offs[i]);
         if (*f != written[i] || *f == 0.0f) orig[i] = *f;
-        *f = written[i] = orig[i] * *g_handheldScale;
+        *f = written[i] = orig[i] * cfg.sceneShake;
     }
-    InterlockedIncrement(g_swayFrames);
+    g_shakeFrames++;
 }
 
 // idView::ApplyHandheldShake adds the shake translation (+0x2fc) and angles (+0x35c)
-// to the render view.
-bool HookHandheldShake(const std::vector<Section>& text, uint8_t* page) {
+// to the render view (rdi).
+bool HookSceneShake(const std::vector<Section>& text) {
     uint8_t* at = FindPattern(text,
         "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00 "
         "48 81 C3 98 00 00 00 48 8D 54 24 20 48 8B CB 66 0F 5A C0 66 0F 5A C9 66 0F 5A D2 "
         "F3 0F 58 87 FC 02 00 00");
     if (!at) { Log("scene shake: code not found"); return false; }
-    g_handheldScale = (float*)page;
-    *g_handheldScale = cfg.sceneShake;
-    Emitter e{page + 16};
-    uint8_t* code = e.p;
-    g_swayFrames = (volatile LONG*)(page + 8);
-    void* fn = (void*)&ScaleSceneShake;
-    e.bytes({0x48, 0x83, 0xEC, 0x20});     // sub rsp, 20h
-    e.bytes({0x48, 0x8B, 0xCF});           // mov rcx, rdi
-    e.bytes({0x48, 0xB8}); e.raw(&fn, 8);  // mov rax, ScaleSceneShake
-    e.bytes({0xFF, 0xD0});                 // call rax
-    e.bytes({0x48, 0x83, 0xC4, 0x20});     // add rsp, 20h
-    e.raw(at, 8);  // displaced movsd xmm0, [rbx+0x80]
-    e.jmpAbs(at + 8);
-    PatchJmp(at, 8, code);
+    g_shakeHook = safetyhook::create_mid(at, [](SafetyHookContext& c) { ScaleSceneShake((uint8_t*)c.rdi); });
+    if (!g_shakeHook) { Log("scene shake: hook failed at %p", at); return false; }
     Log("scene shake: hooked at %p", at);
     return true;
 }
 
 // idView::ApplyBob blends viewBob/viewBobAngles into the view by the bob weight in xmm6.
-bool HookHeadBob(const std::vector<Section>& text, uint8_t* page) {
+bool HookCameraSway(const std::vector<Section>& text) {
     uint8_t* m = FindPattern(text,
         "48 8D BE 98 00 00 00 48 8D 54 24 20 48 8B CF 0F 28 F0 E8 ?? ?? ?? ?? "
         "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE");
     if (!m) { Log("camera sway: code not found"); return false; }
-    uint8_t* at = m + 7;  // lea rdx,[rsp+20h]; mov rcx,rdi; movaps xmm6,xmm0
-    g_bobScale = (float*)(page + 4);
-    *g_bobScale = cfg.cameraSway;
-    Emitter e{page + 256};
-    uint8_t* code = e.p;
-    g_bobFrames = (volatile LONG*)(page + 12);
-    e.bytes({0xF0, 0xFF, 0x05}); e.ripRel((void*)g_bobFrames);  // lock inc dword [counter]
-    e.raw(at, 11);
-    e.bytes({0xF3, 0x0F, 0x59, 0x35}); e.ripRel(g_bobScale);  // mulss xmm6, [scale]
-    e.jmpAbs(at + 11);
-    PatchJmp(at, 11, code);
+    uint8_t* at = m + 18;  // the call right after movaps xmm6, xmm0
+    g_bobHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
+        c.xmm6.f32[0] *= cfg.cameraSway;
+        g_bobFrames++;
+    });
+    if (!g_bobHook) { Log("camera sway: hook failed at %p", at); return false; }
     Log("camera sway: hooked at %p", at);
     return true;
 }
-
-// Lives in the trampoline page because the FOV trampoline reads it rip-relative.
-float* g_fovOut;
 
 // Scale the tangent rather than the angle, so zoomed-in aiming views stay proportional.
 float ScaleFov(float deg) {
@@ -310,34 +268,19 @@ float ScaleFov(float deg) {
     return out < 179.0f ? out : 179.0f;
 }
 
-void AdjustFov(const uint8_t* view) {
-    g_fovOut[0] = ScaleFov(*(const float*)(view + 0x26c));
-    g_fovOut[1] = ScaleFov(*(const float*)(view + 0x270));
-}
-
-// idRenderWorldLocal::RenderScene builds the projection from the view's fov_x (+0x26c)
-// and fov_y (+0x270); swap in scaled copies there without touching the view itself.
-bool HookFov(const std::vector<Section>& text, uint8_t* page) {
-    uint8_t* at = FindPattern(text,
+// idRenderWorldLocal::RenderScene loads the view's fov_x and fov_y into xmm1 and xmm2 to
+// build the projection; scaling the registers leaves the view itself untouched.
+bool HookFov(const std::vector<Section>& text) {
+    uint8_t* m = FindPattern(text,
         "F3 0F 10 87 78 02 00 00 F3 0F 10 9F 74 02 00 00 F3 0F 10 97 70 02 00 00 49 8B CC "
         "F3 0F 10 8F 6C 02 00 00 F3 44 0F 11 44 24 30 F3 0F 11 74 24 28 F3 0F 11 44 24 20");
-    if (!at) { Log("fov: code not found"); return false; }
-    g_fovOut = (float*)(page + 512);
-    Emitter e{page + 528};
-    uint8_t* code = e.p;
-    void* fn = (void*)&AdjustFov;
-    e.bytes({0x48, 0x83, 0xEC, 0x20});                       // sub rsp, 20h
-    e.bytes({0x48, 0x8B, 0xCF});                             // mov rcx, rdi
-    e.bytes({0x48, 0xB8}); e.raw(&fn, 8);                    // mov rax, AdjustFov
-    e.bytes({0xFF, 0xD0});                                   // call rax
-    e.bytes({0x48, 0x83, 0xC4, 0x20});                       // add rsp, 20h
-    e.raw(at, 16);                                           // movss xmm0/xmm3 from the view
-    e.bytes({0xF3, 0x0F, 0x10, 0x15}); e.ripRel(g_fovOut + 1);  // movss xmm2, [fov_y]
-    e.raw(at + 24, 3);                                       // mov rcx, r12
-    e.bytes({0xF3, 0x0F, 0x10, 0x0D}); e.ripRel(g_fovOut);   // movss xmm1, [fov_x]
-    e.raw(at + 35, 19);                                      // stack argument stores
-    e.jmpAbs(at + 54);
-    PatchJmp(at, 8, code);
+    if (!m) { Log("fov: code not found"); return false; }
+    uint8_t* at = m + 35;  // after the last of the four loads
+    g_fovHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
+        c.xmm1.f32[0] = ScaleFov(c.xmm1.f32[0]);
+        c.xmm2.f32[0] = ScaleFov(c.xmm2.f32[0]);
+    });
+    if (!g_fovHook) { Log("fov: hook failed at %p", at); return false; }
     Log("fov: hooked at %p, scale %.2f", at, cfg.fovScale);
     return true;
 }
@@ -346,24 +289,22 @@ bool HookFov(const std::vector<Section>& text, uint8_t* page) {
 DWORD WINAPI CameraThread(LPVOID) {
     auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
     if (text.empty()) return 0;
-    uint8_t* page = AllocNear(text[0].base, 4096);
-    if (!page) { Log("camera: no trampoline memory"); return 0; }
     const char* probe = "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00";
     for (int i = 0; i < 1200 && !FindPattern(text, probe); i++) Sleep(100);
-    bool ok = HookHandheldShake(text, page);
-    ok |= HookHeadBob(text, page);
-    ok |= HookFov(text, page);
+    bool ok = HookSceneShake(text);
+    ok |= HookCameraSway(text);
+    ok |= HookFov(text);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
     FILETIME last{};
-    LONG loggedSway = 0, loggedBob = 0;
+    long loggedShake = 0, loggedBob = 0;
     for (int tick = 1;; tick++) {
         Sleep(1000);
-        LONG sway = g_swayFrames ? *g_swayFrames : 0, bob = g_bobFrames ? *g_bobFrames : 0;
-        if (tick % 10 == 0 && (sway != loggedSway || bob != loggedBob)) {
-            Log("frames with camera sway: %ld, with scene shake: %ld", bob, sway);
-            loggedSway = sway;
+        long shake = g_shakeFrames, bob = g_bobFrames;
+        if (tick % 10 == 0 && (shake != loggedShake || bob != loggedBob)) {
+            Log("frames with camera sway: %ld, with scene shake: %ld", bob, shake);
+            loggedShake = shake;
             loggedBob = bob;
         }
         WIN32_FILE_ATTRIBUTE_DATA fa;
@@ -373,8 +314,6 @@ DWORD WINAPI CameraThread(LPVOID) {
         last = fa.ftLastWriteTime;
         if (first) continue;
         LoadConfig();
-        if (g_handheldScale) *g_handheldScale = cfg.sceneShake;
-        if (g_bobScale) *g_bobScale = cfg.cameraSway;
         Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f", cfg.cameraSway, cfg.sceneShake, cfg.fovScale);
     }
 }
@@ -442,7 +381,9 @@ void Init() {
 
 }  // namespace
 
-BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+// One explicit export stops MinGW from exporting every safetyhook and Zydis symbol,
+// which also lets the linker drop the parts of Zydis we do not use.
+extern "C" __declspec(dllexport) BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = inst;
         DisableThreadLibraryCalls(inst);
