@@ -44,6 +44,8 @@ struct Config {
     std::wstring extraArgs;
 } cfg;
 
+float g_barScale = 0.0f;  // the game's cutscene bar size, saved before RemoveCutsceneBars zeroes it
+
 using IniSection = inipp::Ini<char>::Section;
 
 std::string IniStr(const IniSection& sec, const char* key) {
@@ -161,6 +163,7 @@ void ApplyUltrawide() {
         Log("ultrawide: 16:9 constant at %p set to %.4f", p + 8, aspect);
     }
     if (cfg.removeCutsceneBars) {
+        g_barScale = *(float*)p;
         float zero = 0.0f;
         WriteMem(p, &zero, 4);
         Log("ultrawide: cutscene bars removed");
@@ -226,6 +229,9 @@ SafetyHookMid& g_bobHook = *new SafetyHookMid;
 SafetyHookMid& g_fovHook = *new SafetyHookMid;
 SafetyHookMid& g_mouseHook = *new SafetyHookMid;
 SafetyHookMid& g_menuMouseHook = *new SafetyHookMid;
+SafetyHookMid& g_barSizeHook = *new SafetyHookMid;
+SafetyHookMid& g_binocularHook = *new SafetyHookMid;
+SafetyHookMid& g_binocularEndHook = *new SafetyHookMid;
 // Frame counters, logged to show each hook actually runs.
 std::atomic<long> g_shakeFrames, g_bobFrames;
 // Menu mouse events, and how many the game would have rounded to no movement on an axis.
@@ -351,6 +357,64 @@ bool HookMenuCursor(const std::vector<Section>& text) {
     return true;
 }
 
+// Finds a class vtable through its MSVC RTTI type name, e.g. ".?AVidFoo@@".
+uint8_t* FindVtable(const char* typeName) {
+    HMODULE mod = GetModuleHandleW(nullptr);
+    std::string pattern;
+    char hex[4];
+    for (const char* c = typeName; *c; c++) { snprintf(hex, sizeof(hex), "%02X ", (uint8_t)*c); pattern += hex; }
+    pattern += "00";
+    uint8_t* name = FindPattern(ModuleSections(mod, ".data"), pattern.c_str());
+    if (!name) return nullptr;
+    uint32_t typeRva = (uint32_t)(name - 0x10 - (uint8_t*)mod);
+    uint8_t* col = nullptr;
+    auto rdata = ModuleSections(mod, ".rdata");
+    for (auto& sec : rdata)
+        for (size_t i = 0; !col && i + 24 <= sec.size; i += 4) {
+            auto u = (uint32_t*)(sec.base + i);
+            if (u[0] == 1 && u[3] == typeRva && u[5] == (uint32_t)(sec.base + i - (uint8_t*)mod)) col = sec.base + i;
+        }
+    if (!col) return nullptr;
+    for (auto& sec : rdata)
+        for (size_t i = 0; i + 16 <= sec.size; i += 8)
+            if (*(uint8_t**)(sec.base + i) == col) return sec.base + i + 8;
+    return nullptr;
+}
+
+std::atomic<int> g_binocularHuds;
+
+// The binocular mask relies on the cutscene bars to cover the screen above and below it,
+// so the bars come back while a tngHUD_Binoculars object exists.
+bool HookBinocularBars(const std::vector<Section>& text) {
+    if (!cfg.ultrawide || !cfg.removeCutsceneBars || g_barScale <= 0.0f) return false;
+    uint8_t* size = FindPattern(text, "0F BF 80 AE 07 00 00 4C 8B 01 66 0F 6E C8 0F 5B C9 F3 0F 59 0D");
+    uint8_t* vtable = FindVtable(".?AVtngHUD_Binoculars@@");
+    if (!size || !vtable) { Log("binocular bars: code not found"); return false; }
+    // The constructor and destructor are the only code that loads the vtable (lea rax, [rip+x]).
+    uint8_t* sites[2] = {};
+    int found = 0;
+    for (auto& sec : text)
+        for (size_t i = 0; found < 2 && i + 7 <= sec.size; i++) {
+            uint8_t* p = sec.base + i;
+            if (p[0] == 0x48 && p[1] == 0x8D && p[2] == 0x05 && p + 7 + *(int32_t*)(p + 3) == vtable) sites[found++] = p;
+        }
+    if (found < 2) { Log("binocular bars: HUD code not found"); return false; }
+    // The renderer recomputes the bar height every frame as screen height (eax) times the
+    // constant that RemoveCutsceneBars zeroes; xmm1 holds that product here.
+    g_barSizeHook = safetyhook::create_mid(size + 33, [](SafetyHookContext& c) {
+        if (g_binocularHuds > 0) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
+    });
+    g_binocularHook = safetyhook::create_mid(sites[0], [](SafetyHookContext&) {
+        Log("binocular bars: shown (%d)", ++g_binocularHuds);
+    });
+    g_binocularEndHook = safetyhook::create_mid(sites[1], [](SafetyHookContext&) {
+        Log("binocular bars: removed (%d)", --g_binocularHuds);
+    });
+    if (!g_barSizeHook || !g_binocularHook || !g_binocularEndHook) { Log("binocular bars: hook failed"); return false; }
+    Log("binocular bars: hooked at %p, %p and %p", size + 33, sites[0], sites[1]);
+    return true;
+}
+
 // SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
 DWORD WINAPI CameraThread(LPVOID) {
     auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
@@ -362,6 +426,7 @@ DWORD WINAPI CameraThread(LPVOID) {
     ok |= HookFov(text);
     ok |= HookAimSensitivity(text);
     ok |= HookMenuCursor(text);
+    ok |= HookBinocularBars(text);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
