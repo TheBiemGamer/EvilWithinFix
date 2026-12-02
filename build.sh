@@ -25,7 +25,7 @@ zig c++ -target x86_64-windows-gnu -shared -O2 -s -ffunction-sections -fdata-sec
   -Wl,--gc-sections \
   -DEWF_VERSION="\"$VERSION\"" -std=c++23 \
   -Iexternal/safetyhook -Iexternal/inipp \
-  -o dist/EvilWithinFix.asi src/dllmain.cpp external/safetyhook/safetyhook.cpp build/zydis.o -luser32
+  -o dist/EvilWithinFix.asi src/*.cpp external/safetyhook/safetyhook.cpp build/zydis.o -luser32
 rm -f dist/*.lib dist/*.pdb
 cp EvilWithinFix.ini LICENSE dist/
 # The release ships these libraries in binary form, so their licenses go with it, in one file.
