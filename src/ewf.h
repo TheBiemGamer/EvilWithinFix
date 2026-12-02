@@ -32,17 +32,19 @@ struct Config {
 };
 extern Config cfg;
 void LoadConfig();
+// Reloads the ini when its write time differs from last; the first call only records the time.
+bool ReloadConfigIfChanged(FILETIME& last);
 
 struct Section { uint8_t* base; size_t size; };
 std::vector<Section> ModuleSections(HMODULE mod, const char* name);
 uint8_t* FindPattern(const std::vector<Section>& secs, const char* pattern);
 void WriteMem(void* dst, const void* src, size_t n);
-bool FindHudCtorDtor(const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]);
+bool FindHudCtorDtor(HMODULE mod, const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]);
 // Accepts a null match, so callers can pass FindPattern's result unchecked.
 bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t offset, safetyhook::MidHookFn fn);
 
-void ApplyUltrawide();
-bool HookScopeBars(const std::vector<Section>& text);
+void ApplyUltrawide(HMODULE game);
+bool HookScopeBars(HMODULE game, const std::vector<Section>& text);
 void ApplyCommandLine();
 DWORD WINAPI BorderlessThread(LPVOID);
 

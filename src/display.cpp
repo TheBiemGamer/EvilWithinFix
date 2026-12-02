@@ -9,7 +9,7 @@ float g_barScale = 0.0f;  // the game's cutscene bar size, saved before RemoveCu
 
 }  // namespace
 
-void ApplyUltrawide() {
+void ApplyUltrawide(HMODULE game) {
     if (!cfg.ultrawide) return;
     int w = cfg.width, h = cfg.height;
     if (w <= 0 || h <= 0) {
@@ -24,7 +24,7 @@ void ApplyUltrawide() {
     Log("ultrawide: resolution %dx%d, aspect %.4f", w, h, aspect);
 
     // .rdata float pool: 0.28889 (2.5:1 letterbox bar size), 9/16, 16/9
-    auto rdata = ModuleSections(GetModuleHandleW(nullptr), ".rdata");
+    auto rdata = ModuleSections(game, ".rdata");
     uint8_t* p = FindPattern(rdata, "3F E9 93 3E 00 00 10 3F 39 8E E3 3F");
     if (!p) { Log("ultrawide: aspect constants not found (game version?)"); return; }
     if (aspect > 16.0f / 9.0f + 0.01f) {
@@ -58,44 +58,51 @@ bool BarsNeeded() {
     return (sight[0x40] & 2) != 0;  // bit 1 is set while the scope is shown
 }
 
+void ResizeBars(SafetyHookContext& c) {
+    if (BarsNeeded()) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
+}
+
+// A HUD made before the hooks went in was never counted, so never go below 0.
+void BinocularDestroyed(SafetyHookContext&) {
+    int n = g_binocularHuds;
+    while (n > 0 && !g_binocularHuds.compare_exchange_weak(n, n - 1)) {}
+    Log("binocular bars: removed (%d)", n > 0 ? n - 1 : 0);
+}
+
+void BinocularCreated(SafetyHookContext&) {
+    Log("binocular bars: shown (%d)", ++g_binocularHuds);
+}
+
+void ScopeDestroyed(SafetyHookContext& c) {
+    uint8_t* self = (uint8_t*)c.rcx;
+    g_sighting.compare_exchange_strong(self, nullptr);
+}
+
+void ScopeCreated(SafetyHookContext& c) {
+    g_sighting = (uint8_t*)c.rbx;
+}
+
 }  // namespace
 
 // The binocular and sniper scope masks rely on the cutscene bars to cover the screen above
 // and below them, so the bars come back while one of these HUDs is shown.
-bool HookScopeBars(const std::vector<Section>& text) {
+bool HookScopeBars(HMODULE game, const std::vector<Section>& text) {
     if (!cfg.ultrawide || !cfg.removeCutsceneBars || g_barScale <= 0.0f) return false;
     uint8_t* size = FindPattern(text, "0F BF 80 AE 07 00 00 4C 8B 01 66 0F 6E C8 0F 5B C9 F3 0F 59 0D");
     uint8_t *binoculars[2] = {}, *sighting[2] = {};
-    if (!size || !FindHudCtorDtor(text, ".?AVtngHUD_Binoculars@@", binoculars) ||
-        !FindHudCtorDtor(text, ".?AVtngHUD_Sighting@@", sighting)) {
+    if (!size || !FindHudCtorDtor(game, text, ".?AVtngHUD_Binoculars@@", binoculars) ||
+        !FindHudCtorDtor(game, text, ".?AVtngHUD_Sighting@@", sighting)) {
         Log("scope bars: code not found");
         return false;
     }
     // The renderer recomputes the bar height every frame as screen height (eax) times the
     // constant that RemoveCutsceneBars zeroes; at +33 (addss) xmm1 holds that product.
-    if (!InstallMid(g_barSizeHook, "scope bars", size, 33, [](SafetyHookContext& c) {
-            if (BarsNeeded()) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
-        }))
-        return false;
+    if (!InstallMid(g_barSizeHook, "scope bars", size, 33, ResizeBars)) return false;
     // Destroyed before created: a created hook alone would keep the bars on or keep a freed HUD pointer.
-    bool binocular =
-        InstallMid(g_binocularEndHook, "binocular HUD destroyed", binoculars[1], 0, [](SafetyHookContext&) {
-            // A HUD made before the hooks went in was never counted, so never go below 0.
-            int n = g_binocularHuds;
-            while (n > 0 && !g_binocularHuds.compare_exchange_weak(n, n - 1)) {}
-            Log("binocular bars: removed (%d)", n > 0 ? n - 1 : 0);
-        }) &&
-        InstallMid(g_binocularHook, "binocular HUD created", binoculars[0], 0, [](SafetyHookContext&) {
-            Log("binocular bars: shown (%d)", ++g_binocularHuds);
-        });
-    bool scope =
-        InstallMid(g_sightingEndHook, "scope HUD destroyed", sighting[1], 0, [](SafetyHookContext& c) {
-            uint8_t* self = (uint8_t*)c.rcx;
-            g_sighting.compare_exchange_strong(self, nullptr);
-        }) &&
-        InstallMid(g_sightingHook, "scope HUD created", sighting[0], 0, [](SafetyHookContext& c) {
-            g_sighting = (uint8_t*)c.rbx;
-        });
+    bool binocular = InstallMid(g_binocularEndHook, "binocular HUD destroyed", binoculars[1], 0, BinocularDestroyed) &&
+                     InstallMid(g_binocularHook, "binocular HUD created", binoculars[0], 0, BinocularCreated);
+    bool scope = InstallMid(g_sightingEndHook, "scope HUD destroyed", sighting[1], 0, ScopeDestroyed) &&
+                 InstallMid(g_sightingHook, "scope HUD created", sighting[0], 0, ScopeCreated);
     return binocular || scope;
 }
 

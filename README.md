@@ -9,18 +9,20 @@ A fix for the Steam version of **The Evil Within**. It adds ultrawide support, b
 - Correct ultrawide aspect ratio, without black bars in cutscenes
 - Borderless fullscreen
 - Adjustable FOV
+- Less camera sway or none
 - Adjustable mouse sensitivity while aiming
 - A menu cursor that moves freely, instead of sticking to one axis
-- Less camera sway, or none
-- Console, intro skip, anisotropy, vsync and other tweaks from the ini
+- Console, intro skip, anisotropic filtering, vsync and other engine settings
 
-Camera, FOV and mouse changes apply while the game runs.
+Camera, FOV and mouse settings apply while the game runs: save the ini and they're reloaded.
 
 ## Installation
 
 1. Download the zip from the [latest release](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest).
 2. Extract `EvilWithinFix.asi`, `EvilWithinFix.ini` and `winmm.dll` into the game folder, next to `EvilWithin.exe`.
 3. Change the settings in `EvilWithinFix.ini` if you want.
+
+The fix works on Windows, and on Linux and Steam Deck with Proton. It is made for the current Steam version; versions from other stores are not tested.
 
 ### Linux / Steam Deck (Proton)
 
@@ -32,32 +34,42 @@ WINEDLLOVERRIDES="winmm=n,b" %command%
 
 ## Configuration
 
-The settings in `EvilWithinFix.ini` and their defaults:
+All settings are in `EvilWithinFix.ini` in the game folder. Settings marked "applies live" change as soon as you save the file. The others apply the next time the game starts.
 
-| Section | Option | Default | Effect |
-| --- | --- | --- | --- |
-| Display | `Borderless` | 1 | Borderless fullscreen window |
-| Ultrawide | `Enabled` | 1 | Corrects the aspect ratio |
-| Ultrawide | `Width` / `Height` | 0 | 0 = the monitor's resolution |
-| Ultrawide | `RemoveCutsceneBars` | 1 | No black bars in cutscenes |
-| Camera | `CameraSway` | 0.5 | 1 = game default, 0 = off |
-| Camera | `SceneShake` | 1 | 1 = game default, 0 = off |
-| FOV | `Scale` | 1 | 1.2 = 20% wider |
-| Mouse | `AimSensitivity` | 0 | Sensitivity while aiming, compared to normal: 1 = the same speed, 0 = game default (0.35) |
-| Mouse | `FixMenuCursor` | 1 | Fixes the menu cursor sticking to one axis |
-| Tweaks | `Console` | 1 | Developer console on the Insert key |
-| Tweaks | `SkipIntroVideo` | 1 | Skip the video before the main menu |
-| Tweaks | `Anisotropy` | 4 | 4x, the engine maximum |
-| Tweaks | `VSync` | 1 | 0 = vsync off and no 30/60 FPS framelock |
-| Tweaks | `SkipGlare` | 1 | Post processing off, higher FPS |
-| Tweaks | `MouseSmoothing` | 0 | Direct mouse input |
-| Console | `ExtraArgs` | | Any other console commands, e.g. `+r_lensflare 0` |
+### Display
 
-Unlocking the framerate (`VSync=0`) can make enemy attacks drain health slightly faster. [TEW_Tweaks](#other-mods) fixes this for enemy grabs.
+| Option | Default | What it does |
+| --- | --- | --- |
+| `[Display] Borderless` | `1` | Borderless fullscreen window. With `0`, turn on Fullscreen in the game menu. |
+| `[Ultrawide] Enabled` | `1` | Corrects the aspect ratio on screens wider than 16:9. |
+| `[Ultrawide] Width`, `Height` | `0` | The resolution for the aspect ratio. `0` uses the monitor's resolution. |
+| `[Ultrawide] RemoveCutsceneBars` | `1` | Removes the black bars at the top and bottom of cutscenes. |
 
-The game saves the `[Tweaks]` values and the borderless window settings in its own config. An empty tweak keeps the last saved value. After `Borderless=0`, turn Fullscreen on in the game menu.
+### Camera and mouse (applies live)
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `[Camera] CameraSway` | `0.5` | Camera sway while you stand, walk and run. `1` is the game's sway, `0` turns it off. |
+| `[Camera] SceneShake` | `1` | Extra handheld-camera shake in some scenes. `1` is the game's shake, `0` turns it off. |
+| `[FOV] Scale` | `1` | Field of view multiplier. `1.2` is 20% wider. |
+| `[Mouse] AimSensitivity` | `0` | Mouse speed while aiming, compared to normal. `1` is the same speed. `0` keeps the game's slowdown to 0.35. |
+| `[Mouse] FixMenuCursor` | `1` | Lets the menu cursor move freely instead of sticking to one axis. |
 
 ![The same spot at FOV Scale 1.0 (top) and 1.2 (bottom).](docs/fov-comparison.jpg)
+
+### Engine settings
+
+The game saves these in its own config, so an empty value keeps the last saved setting.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `[Tweaks] Console` | `1` | Developer console, opened with the Insert key. |
+| `[Tweaks] SkipIntroVideo` | `1` | Skips the video before the main menu. |
+| `[Tweaks] Anisotropy` | `4` | Anisotropic texture filtering. `4` is the engine's maximum. |
+| `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#other-mods) fixes that. |
+| `[Tweaks] SkipGlare` | `1` | Turns off post-processing (glare, bloom), for higher FPS and a flatter image. |
+| `[Tweaks] MouseSmoothing` | `0` | `0` turns off mouse smoothing and acceleration. |
+| `[Console] ExtraArgs` | empty | Other console commands to run at startup, for example `+r_lensflare 0`. |
 
 ## Other mods
 
@@ -76,13 +88,21 @@ The fix writes `EvilWithinFix.log` next to the game exe. Each feature logs wheth
 
 ## Building
 
-Building needs [Zig](https://ziglang.org) as the cross-compiler, plus curl and unzip. The script downloads safetyhook, inipp and the ASI loader at fixed versions:
+Building needs [Zig](https://ziglang.org) as the cross-compiler and Python 3, on Linux or Windows. The script downloads safetyhook, inipp and the ASI loader at fixed versions and checks their hashes:
 
 ```sh
-./build.sh
+python3 build.py    # on Windows: py build.py
 ```
 
 The files go to `dist/`, with the licenses of the included libraries in `THIRD-PARTY-NOTICES.txt`.
+
+To run the tests:
+
+```sh
+python3 tests/run.py --game path/to/EvilWithin.exe    # on Windows: py tests\run.py ...
+```
+
+The tests are Windows programs, so on Linux they need Wine. `--game` takes a copy of the game exe with its code decrypted by [Steamless](https://github.com/atom0s/Steamless), and checks every hook against the real game. Without it, those checks are skipped.
 
 ## Credits
 

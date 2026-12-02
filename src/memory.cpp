@@ -54,8 +54,7 @@ bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t of
 namespace {
 
 // Finds a class vtable through its MSVC RTTI type name, e.g. ".?AVidFoo@@".
-uint8_t* FindVtable(const char* typeName) {
-    HMODULE mod = GetModuleHandleW(nullptr);
+uint8_t* FindVtable(HMODULE mod, const char* typeName) {
     std::string pattern;
     char hex[4];
     for (const char* c = typeName; *c; c++) { snprintf(hex, sizeof(hex), "%02X ", (uint8_t)*c); pattern += hex; }
@@ -81,8 +80,8 @@ uint8_t* FindVtable(const char* typeName) {
 
 // A HUD class's constructor and destructor are the only code that loads its vtable
 // (lea rax, [rip+x]); the constructor comes first in the exe.
-bool FindHudCtorDtor(const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]) {
-    uint8_t* vtable = FindVtable(typeName);
+bool FindHudCtorDtor(HMODULE mod, const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]) {
+    uint8_t* vtable = FindVtable(mod, typeName);
     if (!vtable) return false;
     int found = 0;
     for (auto& sec : text)

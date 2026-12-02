@@ -7,7 +7,8 @@ HMODULE g_self;
 
 // SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
 DWORD WINAPI HookThread(LPVOID) {
-    auto text = ModuleSections(GetModuleHandleW(nullptr), ".text");
+    HMODULE game = GetModuleHandleW(nullptr);
+    auto text = ModuleSections(game, ".text");
     if (text.empty()) return 0;
     const char* probe = "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00";
     for (int i = 0; i < 1200 && !FindPattern(text, probe); i++) Sleep(100);
@@ -16,10 +17,9 @@ DWORD WINAPI HookThread(LPVOID) {
     ok |= HookFov(text);
     ok |= HookAimSensitivity(text);
     ok |= HookMenuCursor(text);
-    ok |= HookScopeBars(text);
+    ok |= HookScopeBars(game, text);
     if (!ok) return 0;
 
-    std::wstring ini = g_dir + L"EvilWithinFix.ini";
     FILETIME last{};
     long loggedShake = 0, loggedBob = 0, loggedMenu = 0;
     for (int tick = 1;; tick++) {
@@ -35,13 +35,7 @@ DWORD WINAPI HookThread(LPVOID) {
             Log("menu mouse events: %ld, %ld would have lost an axis to rounding", menu, (long)g_menuMovesLost);
             loggedMenu = menu;
         }
-        WIN32_FILE_ATTRIBUTE_DATA fa;
-        if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &fa)) continue;
-        if (CompareFileTime(&fa.ftLastWriteTime, &last) == 0) continue;
-        bool first = last.dwLowDateTime == 0 && last.dwHighDateTime == 0;
-        last = fa.ftLastWriteTime;
-        if (first) continue;
-        LoadConfig();
+        if (!ReloadConfigIfChanged(last)) continue;
         Log("ini reloaded: camera sway %.2f, scene shake %.2f, fov scale %.2f, aim sensitivity %.2f, fix menu cursor %d", cfg.cameraSway.load(), cfg.sceneShake.load(), cfg.fovScale.load(), cfg.aimSensitivity.load(), (int)cfg.fixMenuCursor.load());
     }
 }
@@ -56,7 +50,7 @@ void Init() {
     if (cfg.borderless) SetProcessDPIAware();
     OpenLog();
     Log("EvilWithinFix " EWF_VERSION);
-    ApplyUltrawide();
+    ApplyUltrawide(GetModuleHandleW(nullptr));
     ApplyCommandLine();
     Log("camera: camera sway %.2f, scene shake %.2f, fov scale %.2f", cfg.cameraSway.load(), cfg.sceneShake.load(), cfg.fovScale.load());
     if (HANDLE t = CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr)) CloseHandle(t);

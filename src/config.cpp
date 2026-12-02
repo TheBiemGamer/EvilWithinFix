@@ -1,5 +1,7 @@
 #include "ewf.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <filesystem>
@@ -23,9 +25,12 @@ std::string IniStr(const IniSection& sec, const char* key) {
     inipp::get_value(sec, key, v);
     return v;
 }
+// Text that is not a whole, finite number gives the default, not 0.
 float IniFloat(const IniSection& sec, const char* key, float def) {
     std::string v = IniStr(sec, key);
-    return v.empty() ? def : strtof(v.c_str(), nullptr);
+    char* end;
+    float f = strtof(v.c_str(), &end);
+    return end == v.c_str() || *end || !std::isfinite(f) ? def : f;
 }
 bool IniBool(const IniSection& sec, const char* key, bool def) {
     std::string v = IniStr(sec, key);
@@ -63,13 +68,14 @@ void LoadConfig() {
     auto& s = ini.sections;
     cfg.log = IniBool(s["General"], "Log", true);
     cfg.ultrawide = IniBool(s["Ultrawide"], "Enabled", true);
-    cfg.width = (int)IniFloat(s["Ultrawide"], "Width", 0);
-    cfg.height = (int)IniFloat(s["Ultrawide"], "Height", 0);
+    cfg.width = std::max(0, (int)IniFloat(s["Ultrawide"], "Width", 0));
+    cfg.height = std::max(0, (int)IniFloat(s["Ultrawide"], "Height", 0));
     cfg.removeCutsceneBars = IniBool(s["Ultrawide"], "RemoveCutsceneBars", true);
-    cfg.sceneShake = IniFloat(s["Camera"], "SceneShake", 1.0f);
-    cfg.cameraSway = IniFloat(s["Camera"], "CameraSway", 0.5f);
-    cfg.fovScale = IniFloat(s["FOV"], "Scale", 1.0f);
-    cfg.aimSensitivity = IniFloat(s["Mouse"], "AimSensitivity", 0.0f);
+    cfg.sceneShake = std::max(0.0f, IniFloat(s["Camera"], "SceneShake", 1.0f));
+    cfg.cameraSway = std::max(0.0f, IniFloat(s["Camera"], "CameraSway", 0.5f));
+    float fov = IniFloat(s["FOV"], "Scale", 1.0f);
+    cfg.fovScale = fov > 0.0f ? fov : 1.0f;
+    cfg.aimSensitivity = std::max(0.0f, IniFloat(s["Mouse"], "AimSensitivity", 0.0f));
     cfg.fixMenuCursor = IniBool(s["Mouse"], "FixMenuCursor", true);
     cfg.borderless = IniBool(s["Display"], "Borderless", true);
     // ini key -> cvar; an empty value leaves the game's own setting alone
@@ -84,6 +90,17 @@ void LoadConfig() {
         if (!v.empty()) cfg.tweaks.emplace_back(cvar, Widen(v));
     }
     cfg.extraArgs = Widen(IniStr(s["Console"], "ExtraArgs"));
+}
+
+bool ReloadConfigIfChanged(FILETIME& last) {
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW((g_dir + L"EvilWithinFix.ini").c_str(), GetFileExInfoStandard, &fa)) return false;
+    if (CompareFileTime(&fa.ftLastWriteTime, &last) == 0) return false;
+    bool first = last.dwLowDateTime == 0 && last.dwHighDateTime == 0;
+    last = fa.ftLastWriteTime;
+    if (first) return false;
+    LoadConfig();
+    return true;
 }
 
 }  // namespace ewf
