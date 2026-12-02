@@ -232,6 +232,8 @@ SafetyHookMid& g_menuMouseHook = *new SafetyHookMid;
 SafetyHookMid& g_barSizeHook = *new SafetyHookMid;
 SafetyHookMid& g_binocularHook = *new SafetyHookMid;
 SafetyHookMid& g_binocularEndHook = *new SafetyHookMid;
+SafetyHookMid& g_sightingHook = *new SafetyHookMid;
+SafetyHookMid& g_sightingEndHook = *new SafetyHookMid;
 // Frame counters, logged to show each hook actually runs.
 std::atomic<long> g_shakeFrames, g_bobFrames;
 // Menu mouse events, and how many the game would have rounded to no movement on an axis.
@@ -382,36 +384,63 @@ uint8_t* FindVtable(const char* typeName) {
 }
 
 std::atomic<int> g_binocularHuds;
+std::atomic<uint8_t*> g_sighting;
 
-// The binocular mask relies on the cutscene bars to cover the screen above and below it,
-// so the bars come back while a tngHUD_Binoculars object exists.
-bool HookBinocularBars(const std::vector<Section>& text) {
-    if (!cfg.ultrawide || !cfg.removeCutsceneBars || g_barScale <= 0.0f) return false;
-    uint8_t* size = FindPattern(text, "0F BF 80 AE 07 00 00 4C 8B 01 66 0F 6E C8 0F 5B C9 F3 0F 59 0D");
-    uint8_t* vtable = FindVtable(".?AVtngHUD_Binoculars@@");
-    if (!size || !vtable) { Log("binocular bars: code not found"); return false; }
-    // The constructor and destructor are the only code that loads the vtable (lea rax, [rip+x]).
-    uint8_t* sites[2] = {};
+// A HUD class's constructor and destructor are the only code that loads its vtable
+// (lea rax, [rip+x]); the constructor comes first in the exe.
+bool FindHudCtorDtor(const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]) {
+    uint8_t* vtable = FindVtable(typeName);
+    if (!vtable) return false;
     int found = 0;
     for (auto& sec : text)
         for (size_t i = 0; found < 2 && i + 7 <= sec.size; i++) {
             uint8_t* p = sec.base + i;
             if (p[0] == 0x48 && p[1] == 0x8D && p[2] == 0x05 && p + 7 + *(int32_t*)(p + 3) == vtable) sites[found++] = p;
         }
-    if (found < 2) { Log("binocular bars: HUD code not found"); return false; }
+    return found == 2;
+}
+
+bool BarsNeeded() {
+    if (g_binocularHuds > 0) return true;
+    uint8_t* sight = g_sighting;
+    if (!sight) return false;
+    return (sight[0x40] & 2) != 0;  // bit 1 is set while the scope is shown
+}
+
+// The binocular and sniper scope masks rely on the cutscene bars to cover the screen above
+// and below them, so the bars come back while one of these HUDs is shown.
+bool HookScopeBars(const std::vector<Section>& text) {
+    if (!cfg.ultrawide || !cfg.removeCutsceneBars || g_barScale <= 0.0f) return false;
+    uint8_t* size = FindPattern(text, "0F BF 80 AE 07 00 00 4C 8B 01 66 0F 6E C8 0F 5B C9 F3 0F 59 0D");
+    uint8_t *binoculars[2], *sighting[2];
+    if (!size || !FindHudCtorDtor(text, ".?AVtngHUD_Binoculars@@", binoculars) ||
+        !FindHudCtorDtor(text, ".?AVtngHUD_Sighting@@", sighting)) {
+        Log("scope bars: code not found");
+        return false;
+    }
     // The renderer recomputes the bar height every frame as screen height (eax) times the
     // constant that RemoveCutsceneBars zeroes; xmm1 holds that product here.
     g_barSizeHook = safetyhook::create_mid(size + 33, [](SafetyHookContext& c) {
-        if (g_binocularHuds > 0) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
+        if (BarsNeeded()) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
     });
-    g_binocularHook = safetyhook::create_mid(sites[0], [](SafetyHookContext&) {
+    g_binocularHook = safetyhook::create_mid(binoculars[0], [](SafetyHookContext&) {
         Log("binocular bars: shown (%d)", ++g_binocularHuds);
     });
-    g_binocularEndHook = safetyhook::create_mid(sites[1], [](SafetyHookContext&) {
+    g_binocularEndHook = safetyhook::create_mid(binoculars[1], [](SafetyHookContext&) {
         Log("binocular bars: removed (%d)", --g_binocularHuds);
     });
-    if (!g_barSizeHook || !g_binocularHook || !g_binocularEndHook) { Log("binocular bars: hook failed"); return false; }
-    Log("binocular bars: hooked at %p, %p and %p", size + 33, sites[0], sites[1]);
+    g_sightingHook = safetyhook::create_mid(sighting[0], [](SafetyHookContext& c) {
+        g_sighting = (uint8_t*)c.rbx;
+    });
+    g_sightingEndHook = safetyhook::create_mid(sighting[1], [](SafetyHookContext& c) {
+        uint8_t* self = (uint8_t*)c.rcx;
+        g_sighting.compare_exchange_strong(self, nullptr);
+    });
+    if (!g_barSizeHook || !g_binocularHook || !g_binocularEndHook || !g_sightingHook || !g_sightingEndHook) {
+        Log("scope bars: hook failed");
+        return false;
+    }
+    Log("scope bars: hooked at %p, %p, %p, %p and %p", size + 33, binoculars[0], binoculars[1], sighting[0], sighting[1]);
     return true;
 }
 
@@ -426,7 +455,7 @@ DWORD WINAPI CameraThread(LPVOID) {
     ok |= HookFov(text);
     ok |= HookAimSensitivity(text);
     ok |= HookMenuCursor(text);
-    ok |= HookBinocularBars(text);
+    ok |= HookScopeBars(text);
     if (!ok) return 0;
 
     std::wstring ini = g_dir + L"EvilWithinFix.ini";
