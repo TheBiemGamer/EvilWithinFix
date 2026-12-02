@@ -119,6 +119,32 @@ void TestSettingChanges() {
           "settings: a reload shows old and new values, and which need a restart");
 }
 
+void TestTewTweaks() {
+    std::wstring dir = TempDir(L"ewf_mod_test");
+    std::wstring ini = dir + L"TEW_Tweaks.ini";
+    DeleteFileW(ini.c_str());
+    Check(TewTweaksReport(dir, dir + L"dinput8.dll").empty(), "tew tweaks: nothing without TEW_Tweaks.ini");
+    std::ofstream(std::filesystem::path(ini)) << "[fov]\nfov=0\naim_fov=0 ; off\n";
+    auto r = TewTweaksReport(dir, L"C:\\windows\\system32\\dinput8.dll");
+    Check(r.size() == 1 && r[0].starts_with("WARN TEW_Tweaks: TEW_Tweaks.ini is in the game folder, but"),
+          "tew tweaks: warns when the system dinput8.dll is loaded instead");
+    Check(TewTweaksReport(dir, L"").size() == 1, "tew tweaks: warns when no dinput8.dll is loaded");
+    cfg.fovScale = 1.2f;
+    std::wstring upper = dir;
+    for (auto& ch : upper) ch = towupper(ch);
+    r = TewTweaksReport(dir, upper + L"DINPUT8.DLL");
+    Check(r == std::vector<std::string>{"TEW_Tweaks: loaded"},
+          "tew tweaks: loaded from the game folder in any case, and fov=0 is off");
+    std::ofstream(std::filesystem::path(ini)) << "[fov]\naim_fov=90\n";
+    r = TewTweaksReport(dir, dir + L"dinput8.dll");
+    Check(r.size() == 2 && r[1] == "WARN TEW_Tweaks also changes the field of view (fov 78, aim_fov 90). "
+                                   "With FOV.Scale 1.2 the two multiply.",
+          "tew tweaks: a missing fov line is its default, and a second FOV setting gets a warning");
+    cfg.fovScale = 1.0f;
+    Check(TewTweaksReport(dir, dir + L"dinput8.dll").size() == 1, "tew tweaks: no FOV warning with FOV.Scale 1");
+    DeleteFileW(ini.c_str());
+}
+
 void TestFindPattern() {
     uint8_t a[] = {0x10, 0x20, 0x30, 0x40}, b[] = {0x55, 0x66, 0x77, 0x88};
     std::vector<Section> secs = {{a, sizeof a}, {b, sizeof b}};
@@ -387,6 +413,7 @@ int main(int argc, char** argv) {
     TestConfig();
     TestReload();
     TestSettingChanges();
+    TestTewTweaks();
     TestFindPattern();
     TestLiveHooks();
     TestFov();

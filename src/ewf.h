@@ -39,6 +39,9 @@ struct Setting { std::string name, value; bool live; };
 std::vector<Setting> Settings(const Config& c);
 // "Name value" for each setting that differs, or "Name old -> new" with showOld.
 std::string SettingChanges(const std::vector<Setting>& from, const std::vector<Setting>& to, bool showOld);
+// Log lines about TEW_Tweaks, which works alongside this fix: whether its dinput8.dll is
+// loaded, and whether its FOV settings add to ours. Empty when it is not installed.
+std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, const std::wstring& dinput8Path);
 // Reloads the ini when its write time differs from last; the first call only records the time.
 bool ReloadConfigIfChanged(FILETIME& last);
 

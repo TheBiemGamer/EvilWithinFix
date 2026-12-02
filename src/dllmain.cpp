@@ -55,6 +55,14 @@ DWORD WINAPI HookThread(LPVOID) {
     if (!hooked.empty()) Log("Hooks: %s", hooked.c_str());
     int expected = cfg.ultrawide && cfg.removeCutsceneBars ? 10 : 5;
     Log("Ready: %d of %d hooks", (int)g_hooked.size(), expected);
+
+    // The game imports dinput8.dll, so it is loaded by now if it is going to be.
+    wchar_t exe[MAX_PATH], dinput8[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring gameDir = exe;
+    gameDir.resize(gameDir.find_last_of(L"\\/") + 1);
+    if (HMODULE d = GetModuleHandleW(L"dinput8.dll")) GetModuleFileNameW(d, dinput8, MAX_PATH);
+    for (auto& line : TewTweaksReport(gameDir, dinput8)) Log("%s", line.c_str());
     if (!ok) return 0;
 
     static const char* names[kHookIds] = {"scene shake", "camera sway", "fov", "aim sensitivity", "menu cursor",

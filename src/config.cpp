@@ -157,4 +157,31 @@ std::string SettingChanges(const std::vector<Setting>& from, const std::vector<S
     return out;
 }
 
+std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, const std::wstring& dinput8Path) {
+    std::ifstream file(std::filesystem::path(gameDir + L"TEW_Tweaks.ini"));
+    if (!file) return {};
+    std::wstring dinput8Dir = dinput8Path.substr(0, dinput8Path.find_last_of(L"\\/") + 1);
+    if (dinput8Path.empty() || _wcsicmp(dinput8Dir.c_str(), gameDir.c_str()) != 0)
+        return {"WARN TEW_Tweaks: TEW_Tweaks.ini is in the game folder, but its dinput8.dll is not loaded. "
+                "On Linux and Steam Deck, add dinput8=n,b to WINEDLLOVERRIDES."};
+    std::vector<std::string> out = {"TEW_Tweaks: loaded"};
+    inipp::Ini<char> ini;
+    ini.parse(file);
+    ini.strip_trailing_comments();
+    // TEW_Tweaks turns a setting off with 0; a missing line means its default, which is on.
+    std::string active;
+    for (auto [key, def] : {std::pair{"fov", "78"}, std::pair{"aim_fov", "68"}}) {
+        std::string v = IniStr(ini.sections["fov"], key);
+        if (v == "0") continue;
+        active += (active.empty() ? "" : ", ") + std::string(key) + " " + (v.empty() ? std::string(def) : v);
+    }
+    if (!active.empty() && cfg.fovScale != 1.0f) {
+        char scale[16];
+        snprintf(scale, sizeof(scale), "%g", cfg.fovScale.load());
+        out.push_back("WARN TEW_Tweaks also changes the field of view (" + active + "). With FOV.Scale " + scale +
+                      " the two multiply.");
+    }
+    return out;
+}
+
 }  // namespace ewf
