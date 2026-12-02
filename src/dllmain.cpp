@@ -266,15 +266,15 @@ bool HookSceneShake(const std::vector<Section>& text) {
     return true;
 }
 
-// idView::ApplyBob blends viewBob/viewBobAngles into the view by the bob weight in xmm6.
+// idView::ApplyBob adds viewBob/viewBobAngles by the weight in xmm6 but sets roll to (1 - weight) *
+// view roll + weight * bob roll; scaling before (1 - weight) is taken tilts the look-back camera.
 bool HookCameraSway(const std::vector<Section>& text) {
     uint8_t* m = FindPattern(text,
         "48 8D BE 98 00 00 00 48 8D 54 24 20 48 8B CF 0F 28 F0 E8 ?? ?? ?? ?? "
-        "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE");
+        "F3 0F 10 1D ?? ?? ?? ?? 0F 57 D2 0F 28 CB F3 0F 5C CE "
+        "0F 2F D1 77 0D 0F 2F CB 76 05 0F 28 D3 EB 03 0F 28 D1 F3 0F 10 64 24 28");
     if (!m) { Log("camera sway: code not found"); return false; }
-    // After the call, so its return address stays in game code for stack unwinding;
-    // xmm6 is callee-saved, so the call leaves the weight unchanged.
-    uint8_t* at = m + 23;
+    uint8_t* at = m + 59;  // after (1 - weight) is clamped into xmm2
     g_bobHook = safetyhook::create_mid(at, [](SafetyHookContext& c) {
         c.xmm6.f32[0] *= cfg.cameraSway;
         g_bobFrames++;
