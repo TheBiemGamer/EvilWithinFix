@@ -19,23 +19,29 @@ void ApplyUltrawide(HMODULE game) {
         w = dm.dmPelsWidth;
         h = dm.dmPelsHeight;
     }
-    if (w <= 0 || h <= 0) { Log("ultrawide: no resolution, skipped"); return; }
+    if (w <= 0 || h <= 0) { Log("WARN Ultrawide: no screen resolution found, skipped"); return; }
     float aspect = (float)w / (float)h;
-    Log("ultrawide: resolution %dx%d, aspect %.4f", w, h, aspect);
 
     // .rdata float pool: 0.28889 (2.5:1 letterbox bar size), 9/16, 16/9
     auto rdata = ModuleSections(game, ".rdata");
     uint8_t* p = FindPattern(rdata, "3F E9 93 3E 00 00 10 3F 39 8E E3 3F");
-    if (!p) { Log("ultrawide: aspect constants not found (game version?)"); return; }
+    if (!p) {
+        Log("ERROR Ultrawide: game code not found. This game version may not be supported.");
+        return;
+    }
+    char where[32] = "";
+    if (!g_testedBuild) snprintf(where, sizeof(where), " at game+%llX", (unsigned long long)(p + 8 - (uint8_t*)game));
     if (aspect > 16.0f / 9.0f + 0.01f) {
         WriteMem(p + 8, &aspect, 4);
-        Log("ultrawide: 16:9 constant at %p set to %.4f", p + 8, aspect);
+        Log("Ultrawide: %dx%d, aspect %.3f, 16:9 constant patched%s", w, h, aspect, where);
+    } else {
+        Log("Ultrawide: %dx%d, aspect %.3f, no change needed", w, h, aspect);
     }
     if (cfg.removeCutsceneBars) {
         g_barScale = *(float*)p;
         float zero = 0.0f;
         WriteMem(p, &zero, 4);
-        Log("ultrawide: cutscene bars removed");
+        Log("Cutscene bars: removed");
     }
 }
 
@@ -59,6 +65,7 @@ bool BarsNeeded() {
 }
 
 void ResizeBars(SafetyHookContext& c) {
+    g_hookRuns[kBarSize]++;
     if (BarsNeeded()) c.xmm1.f32[0] = (float)(int)c.rax * g_barScale * 0.5f;
 }
 
@@ -66,11 +73,12 @@ void ResizeBars(SafetyHookContext& c) {
 void BinocularDestroyed(SafetyHookContext&) {
     int n = g_binocularHuds;
     while (n > 0 && !g_binocularHuds.compare_exchange_weak(n, n - 1)) {}
-    Log("binocular bars: removed (%d)", n > 0 ? n - 1 : 0);
+    Log("Binoculars: bars removed");
 }
 
 void BinocularCreated(SafetyHookContext&) {
-    Log("binocular bars: shown (%d)", ++g_binocularHuds);
+    g_binocularHuds++;
+    Log("Binoculars: bars shown");
 }
 
 void ScopeDestroyed(SafetyHookContext& c) {
@@ -92,7 +100,7 @@ bool HookScopeBars(HMODULE game, const std::vector<Section>& text) {
     uint8_t *binoculars[2] = {}, *sighting[2] = {};
     if (!size || !FindHudCtorDtor(game, text, ".?AVtngHUD_Binoculars@@", binoculars) ||
         !FindHudCtorDtor(game, text, ".?AVtngHUD_Sighting@@", sighting)) {
-        Log("scope bars: code not found");
+        Log("ERROR scope bars: game code not found. This game version may not be supported.");
         return false;
     }
     // The renderer recomputes the bar height every frame as screen height (eax) times the
@@ -160,7 +168,7 @@ void ApplyCommandLine() {
     void* fa = m ? (void*)GetProcAddress(m, "GetCommandLineA") : nullptr;
     if (fw) HookReturnPtr(fw, g_cmdW.c_str());
     if (fa) HookReturnPtr(fa, g_cmdA.c_str());
-    Log("command line: %s", g_cmdA.c_str());
+    Log("Command line: %s", g_cmdA.c_str());
 }
 
 namespace {
@@ -205,7 +213,7 @@ DWORD WINAPI BorderlessThread(LPVOID) {
         const RECT& m = mi.rcMonitor;
         SetWindowPos(h, nullptr, m.left, m.top, m.right - m.left, m.bottom - m.top,
                      SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
-        if (h != fixed) Log("borderless: window %p set to %ldx%ld at %ld,%ld", h, m.right - m.left, m.bottom - m.top, m.left, m.top);
+        if (h != fixed) Log("Borderless: window set to %ldx%ld at %ld,%ld", m.right - m.left, m.bottom - m.top, m.left, m.top);
         fixed = h;
     }
 }

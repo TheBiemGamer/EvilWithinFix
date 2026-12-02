@@ -106,6 +106,19 @@ void TestReload() {
     LoadConfig();
 }
 
+void TestSettingChanges() {
+    Config def;
+    Check(SettingChanges(Settings(def), Settings(def), false).empty(), "settings: the defaults list no changes");
+    auto before = Settings(def);
+    def.cameraSway = 0.25f;
+    def.borderless = false;
+    Check(SettingChanges(before, Settings(def), false) == "Display.Borderless 0, Camera.CameraSway 0.25",
+          "settings: lists the changed settings with their values");
+    Check(SettingChanges(before, Settings(def), true) ==
+              "Display.Borderless 1 -> 0 (after a restart), Camera.CameraSway 0.5 -> 0.25",
+          "settings: a reload shows old and new values, and which need a restart");
+}
+
 void TestFindPattern() {
     uint8_t a[] = {0x10, 0x20, 0x30, 0x40}, b[] = {0x55, 0x66, 0x77, 0x88};
     std::vector<Section> secs = {{a, sizeof a}, {b, sizeof b}};
@@ -335,6 +348,11 @@ void TestGame(const char* path) {
     Check(game != nullptr, "game: the exe maps");
     if (!game) return;
     auto text = ModuleSections(game, ".text");
+    g_game = game;
+    g_hooked.clear();
+    auto nt = (IMAGE_NT_HEADERS*)((uint8_t*)game + ((IMAGE_DOS_HEADER*)game)->e_lfanew);
+    g_testedBuild = nt->FileHeader.TimeDateStamp == kTestedBuild;
+    Check(g_testedBuild, "game: the exe is the tested build");
 
     cfg.width = 3440, cfg.height = 1440;
     g_barScale = 0.0f;
@@ -360,6 +378,7 @@ void TestGame(const char* path) {
     CheckHookAt(g_binocularEndHook, game, 0x11d80cd, "game: binocular HUD destructor", BinocularDestroyed);
     CheckHookAt(g_sightingHook, game, 0x982b21, "game: scope HUD constructor", ScopeCreated);
     CheckHookAt(g_sightingEndHook, game, 0x982e0b, "game: scope HUD destructor", ScopeDestroyed);
+    Check(g_hooked.size() == 10, "game: all 10 hooks are listed for the log");
 }
 
 }  // namespace
@@ -367,6 +386,7 @@ void TestGame(const char* path) {
 int main(int argc, char** argv) {
     TestConfig();
     TestReload();
+    TestSettingChanges();
     TestFindPattern();
     TestLiveHooks();
     TestFov();

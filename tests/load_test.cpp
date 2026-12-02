@@ -81,12 +81,18 @@ int main(int argc, char** argv) {
     std::stringstream log;
     log << f.rdbuf();
     std::string text = log.str();
-    Check(text.rfind("EvilWithinFix test", 0) == 0, "log: starts with the version");
-    Check(text.find("ultrawide: aspect constants not found") != std::string::npos,
-          "log: the ultrawide patch reports the missing game code");
-    Check(text.find("camera: camera sway 0.25, scene shake 1.00, fov scale 1.10") != std::string::npos,
-          "log: the camera settings come from the ini");
-    Check(text.find("borderless: window") != std::string::npos, "log: the borderless fix reports the window");
+    auto has = [&](const char* line) { return text.find(line) != std::string::npos; };
+    Check(text.rfind("EvilWithinFix test - https://github.com/TheBiemGamer/EvilWithinFix\n", 0) == 0,
+          "log: starts with the version and the project link");
+    Check(has("\nGame: load_test.exe, build ") && has("\nWARN  This game build is not tested"),
+          "log: names the game exe and warns that this build is not tested");
+    Check(has("\nSystem: Wine ") || has("\nSystem: Windows "), "log: names the system");
+    Check(has("\nSettings: EvilWithinFix.ini, changed from default: Ultrawide.Width 3440, Ultrawide.Height 1440, "
+              "Camera.CameraSway 0.25, FOV.Scale 1.1\n"),
+          "log: lists the settings that differ from the defaults");
+    Check(has("] ERROR Ultrawide: game code not found."), "log: a missing patch is an error, with the time");
+    Check(has("] Command line: "), "log: shows the command line");
+    Check(has("] Borderless: window set to "), "log: the borderless fix reports the window");
 
     DestroyWindow(win);
     printf("%d of %d checks passed\n", g_checks - g_failed, g_checks);

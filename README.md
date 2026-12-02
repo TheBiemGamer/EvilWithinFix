@@ -84,7 +84,7 @@ WINEDLLOVERRIDES="winmm,dinput8=n,b" %command%
 
 ## Troubleshooting
 
-The fix writes `EvilWithinFix.log` next to the game exe. Each feature logs whether it was applied. A "not found" line means the game version differs from the one the fix was made for.
+The fix writes `EvilWithinFix.log` next to the game exe. The `Ready` line shows how many hooks went in. A line that starts with `ERROR` names a fix that does not work. A `WARN` line at the top means your game build is not the tested one. Add the log when you report a problem.
 
 ## Building
 

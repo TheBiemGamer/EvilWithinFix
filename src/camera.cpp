@@ -4,8 +4,6 @@
 
 namespace ewf {
 
-std::atomic<long> g_shakeFrames, g_bobFrames;
-
 namespace {
 
 // Never freed: unhooking at DLL detach would run after safetyhook's own statics are gone.
@@ -23,7 +21,7 @@ void ScaleSceneShake(uint8_t* view) {
         if (*f != written[i] || *f == 0.0f) orig[i] = *f;
         *f = written[i] = orig[i] * cfg.sceneShake;
     }
-    g_shakeFrames++;
+    g_hookRuns[kSceneShake]++;
 }
 
 // Scale the tangent rather than the angle, so zoomed-in aiming views stay proportional.
@@ -39,10 +37,11 @@ void ShakeView(SafetyHookContext& c) { ScaleSceneShake((uint8_t*)c.rdi); }
 
 void ScaleCameraSway(SafetyHookContext& c) {
     c.xmm6.f32[0] *= cfg.cameraSway;
-    g_bobFrames++;
+    g_hookRuns[kCameraSway]++;
 }
 
 void ScaleViewFov(SafetyHookContext& c) {
+    g_hookRuns[kFov]++;
     c.xmm1.f32[0] = ScaleFov(c.xmm1.f32[0]);
     c.xmm2.f32[0] = ScaleFov(c.xmm2.f32[0]);
 }

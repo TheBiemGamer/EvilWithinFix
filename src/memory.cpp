@@ -4,6 +4,11 @@
 
 namespace ewf {
 
+HMODULE g_game;
+bool g_testedBuild;
+std::vector<std::string> g_hooked;
+std::atomic<long> g_hookRuns[kHookIds];
+
 std::vector<Section> ModuleSections(HMODULE mod, const char* name) {
     std::vector<Section> out;
     auto dos = (IMAGE_DOS_HEADER*)mod;
@@ -43,11 +48,13 @@ void WriteMem(void* dst, const void* src, size_t n) {
 }
 
 bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t offset, safetyhook::MidHookFn fn) {
-    if (!match) { Log("%s: code not found", name); return false; }
+    if (!match) { Log("ERROR %s: game code not found. This game version may not be supported.", name); return false; }
     uint8_t* at = match + offset;
+    char where[32];
+    snprintf(where, sizeof(where), "game+%llX", (unsigned long long)(at - (uint8_t*)g_game));
     hook = safetyhook::create_mid(at, fn);
-    if (!hook) { Log("%s: hook failed at %p", name, at); return false; }
-    Log("%s: hooked at %p", name, at);
+    if (!hook) { Log("ERROR %s: the hook at %s failed", name, where); return false; }
+    g_hooked.push_back(g_testedBuild ? std::string(name) : std::string(name) + " " + where);
     return true;
 }
 

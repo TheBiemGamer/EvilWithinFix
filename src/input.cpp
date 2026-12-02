@@ -1,8 +1,8 @@
 #include "ewf.h"
 
-namespace ewf {
+#include <algorithm>
 
-std::atomic<long> g_menuMoves, g_menuMovesLost;
+namespace ewf {
 
 namespace {
 
@@ -13,10 +13,13 @@ uintptr_t g_menuResume;  // past the game's y conversion
 
 void ScaleAimMouse(SafetyHookContext& c) {
     float scale = *(float*)(c.rbx + 0x604);
-    static float logged = 1.0f;
-    if (scale != 1.0f && scale != logged) {
-        logged = scale;
-        Log("aim sensitivity: game uses %.3f while aiming", logged);
+    g_hookRuns[kAimSensitivity]++;
+    // The game switches between a few scales; log each one once.
+    static float seen[8];
+    static int seenCount;
+    if (scale != 1.0f && seenCount < 8 && std::find(seen, seen + seenCount, scale) == seen + seenCount) {
+        seen[seenCount++] = scale;
+        Log("Aim sensitivity: the game uses %.2f while aiming", scale);
     }
     float aim = cfg.aimSensitivity;
     if (scale > 0.0f && scale != 1.0f && aim > 0.0f) c.xmm0.f32[0] *= aim / scale;
@@ -26,8 +29,7 @@ void CarryMenuMouse(SafetyHookContext& c) {
     static float restX, restY;
     float scale = c.xmm2.f32[0] * *(float*)(c.rax + 0x30);
     int* d = (int*)(c.rsp + 0x64);
-    if ((d[0] && (int)(d[0] * scale) == 0) || (d[1] && (int)(d[1] * scale) == 0)) g_menuMovesLost++;
-    g_menuMoves++;
+    g_hookRuns[kMenuCursor]++;
     if (!cfg.fixMenuCursor) { restX = restY = 0.0f; return; }
     float x = d[0] * scale + restX, y = d[1] * scale + restY;
     d[0] = (int)x;

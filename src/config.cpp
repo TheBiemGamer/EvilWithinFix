@@ -46,18 +46,40 @@ std::wstring Widen(const std::string& s) {
 
 }  // namespace
 
+namespace {
+
+ULONGLONG g_logStart;
+
+void WriteLog(bool timed, const char* fmt, va_list ap) {
+    if (!g_log) return;
+    if (timed) {
+        ULONGLONG ms = GetTickCount64() - g_logStart;
+        fprintf(g_log, "[%02llu:%02llu.%02llu] ", ms / 60000, ms / 1000 % 60, ms / 10 % 100);
+    }
+    vfprintf(g_log, fmt, ap);
+    fputc('\n', g_log);
+    fflush(g_log);
+}
+
+}  // namespace
+
 void OpenLog() {
+    g_logStart = GetTickCount64();
     if (cfg.log) g_log = _wfopen((g_dir + L"EvilWithinFix.log").c_str(), L"w");
 }
 
 void Log(const char* fmt, ...) {
-    if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(g_log, fmt, ap);
+    WriteLog(true, fmt, ap);
     va_end(ap);
-    fputc('\n', g_log);
-    fflush(g_log);
+}
+
+void LogPlain(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    WriteLog(false, fmt, ap);
+    va_end(ap);
 }
 
 void LoadConfig() {
@@ -101,6 +123,38 @@ bool ReloadConfigIfChanged(FILETIME& last) {
     if (first) return false;
     LoadConfig();
     return true;
+}
+
+std::vector<Setting> Settings(const Config& c) {
+    auto num = [](double v) {
+        char b[32];
+        snprintf(b, sizeof(b), "%g", v);
+        return std::string(b);
+    };
+    return {
+        {"General.Log", num(c.log), false},
+        {"Display.Borderless", num(c.borderless), false},
+        {"Ultrawide.Enabled", num(c.ultrawide), false},
+        {"Ultrawide.Width", num(c.width), false},
+        {"Ultrawide.Height", num(c.height), false},
+        {"Ultrawide.RemoveCutsceneBars", num(c.removeCutsceneBars), false},
+        {"Camera.CameraSway", num(c.cameraSway), true},
+        {"Camera.SceneShake", num(c.sceneShake), true},
+        {"FOV.Scale", num(c.fovScale), true},
+        {"Mouse.AimSensitivity", num(c.aimSensitivity), true},
+        {"Mouse.FixMenuCursor", num(c.fixMenuCursor), true},
+    };
+}
+
+std::string SettingChanges(const std::vector<Setting>& from, const std::vector<Setting>& to, bool showOld) {
+    std::string out;
+    for (size_t i = 0; i < from.size() && i < to.size(); i++) {
+        if (from[i].value == to[i].value) continue;
+        if (!out.empty()) out += ", ";
+        out += to[i].name + (" " + (showOld ? from[i].value + " -> " : "")) + to[i].value;
+        if (showOld && !to[i].live) out += " (after a restart)";
+    }
+    return out;
 }
 
 }  // namespace ewf
