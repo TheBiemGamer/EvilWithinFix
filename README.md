@@ -53,11 +53,22 @@ The settings in `EvilWithinFix.ini` and their defaults:
 | Tweaks | `MouseSmoothing` | 0 | Direct mouse input |
 | Console | `ExtraArgs` | | Any other console commands, e.g. `+r_lensflare 0` |
 
-Unlocking the framerate (`VSync=0`) can make enemy attacks drain health slightly faster.
+Unlocking the framerate (`VSync=0`) can make enemy attacks drain health slightly faster. [TEW_Tweaks](#other-mods) fixes this for enemy grabs.
 
 The game saves the `[Tweaks]` values and the borderless window settings in its own config. An empty tweak keeps the last saved value. After `Borderless=0`, turn Fullscreen on in the game menu.
 
 ![The same spot at FOV Scale 1.0 (top) and 1.2 (bottom).](docs/fov-comparison.jpg)
+
+## Other mods
+
+[TEW_Tweaks](https://github.com/andrewRCr/tew-tweaks) by andrewRCr works alongside this fix. It adds more stamina, a grab health drain fix, more responsive shooting, a raised HUD and a full-screen sniper scope. Both mods were tested together with TEW_Tweaks 1.0 at 3440x1440, including its `toward_edge` and `fullscreen_scope` settings.
+
+- Both mods can widen the field of view, and the two multiply. Set `fov` and `aim_fov` to 0 in `TEW_Tweaks.ini`, or keep `Scale` at 1 here.
+- On Linux, Proton needs to load both DLLs:
+
+```
+WINEDLLOVERRIDES="winmm,dinput8=n,b" %command%
+```
 
 ## Troubleshooting
 
