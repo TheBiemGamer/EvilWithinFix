@@ -1,5 +1,8 @@
 #include "ewf.h"
 
+#include <algorithm>
+#include <string_view>
+
 namespace ewf {
 namespace {
 
@@ -38,7 +41,16 @@ void LogHeader() {
     LogPlain("");
 }
 
-// SteamStub decrypts .text only after the loader has run us, so code hooks wait for it.
+// The folder of the game exe, with a trailing slash. The loader can also load this asi from a subfolder.
+std::wstring GameDir() {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring dir = exe;
+    dir.resize(dir.find_last_of(L"\\/") + 1);
+    return dir;
+}
+
+// SteamStub may not have decrypted .text yet when this asi loads, so code hooks wait for it.
 DWORD WINAPI HookThread(LPVOID) {
     auto text = ModuleSections(g_game, ".text");
     if (text.empty()) return 0;
@@ -53,22 +65,22 @@ DWORD WINAPI HookThread(LPVOID) {
     std::string hooked;
     for (auto& h : g_hooked) hooked += (hooked.empty() ? "" : ", ") + h;
     if (!hooked.empty()) Log("Hooks: %s", hooked.c_str());
+    // Taken before Ready, so a save after that line or during the TEW_Tweaks wait still reloads.
+    FILETIME last{};
+    ReloadConfigIfChanged(last);
     int expected = cfg.ultrawide && cfg.removeCutsceneBars ? 10 : 5;
     Log("Ready: %d of %d hooks", (int)g_hooked.size(), expected);
 
-    // The game imports dinput8.dll, so it is loaded by now if it is going to be.
-    wchar_t exe[MAX_PATH], dinput8[MAX_PATH] = L"";
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    std::wstring gameDir = exe;
-    gameDir.resize(gameDir.find_last_of(L"\\/") + 1);
-    if (HMODULE d = GetModuleHandleW(L"dinput8.dll")) GetModuleFileNameW(d, dinput8, MAX_PATH);
-    for (auto& line : TewTweaksReport(gameDir, dinput8)) Log("%s", line.c_str());
+    std::wstring gameDir = GameDir();
+    // The loader loads one asi after another, so TEW_Tweaks.asi can load just after this point.
+    bool tewIni = GetFileAttributesW((gameDir + L"TEW_Tweaks.ini").c_str()) != INVALID_FILE_ATTRIBUTES;
+    for (int i = 0; tewIni && !GetModuleHandleW(L"TEW_Tweaks.asi") && i < 50; i++) Sleep(100);
+    for (auto& line : TewTweaksReport(gameDir, GetModuleHandleW(L"TEW_Tweaks.asi") != nullptr)) Log("%s", line.c_str());
     if (!ok) return 0;
 
     static const char* names[kHookIds] = {"scene shake", "camera sway", "fov", "aim sensitivity", "menu cursor",
                                           "scope bars"};
     bool reported[kHookIds] = {};
-    FILETIME last{};
     for (;;) {
         Sleep(1000);
         std::string running;
@@ -85,22 +97,42 @@ DWORD WINAPI HookThread(LPVOID) {
     }
 }
 
+// Versions 1.3.x were a winmm.dll that held the whole fix. The game loads it before this asi,
+// so with both in the folder every patch would go in twice.
+bool OldWinmmFixLoaded() {
+    HMODULE old = GetModuleHandleW((GameDir() + L"winmm.dll").c_str());
+    if (!old) return false;
+    const std::string_view mark = "github.com/TheBiemGamer/EvilWithinFix";
+    for (auto& s : ModuleSections(old, ".rdata"))
+        if (std::search(s.base, s.base + s.size, mark.begin(), mark.end()) != s.base + s.size) return true;
+    return false;
+}
+
+DWORD WINAPI OldWinmmMessage(LPVOID) {
+    MessageBoxW(nullptr,
+                L"The winmm.dll in the game folder is an older version of EvilWithinFix. "
+                L"It still runs, so this version stays off.\n\n"
+                L"To use this version, close the game and delete winmm.dll from the game folder.",
+                L"EvilWithinFix", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    return 0;
+}
+
 void Init() {
-    std::string winmm = LoadRealWinmm(g_self);
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(g_self, path, MAX_PATH);
     g_dir = path;
     g_dir.resize(g_dir.find_last_of(L"\\/") + 1);
+    // The old fix owns EvilWithinFix.log, so this copy leaves it alone and says so in a window.
+    if (OldWinmmFixLoaded()) {
+        if (HANDLE t = CreateThread(nullptr, 0, OldWinmmMessage, nullptr, 0, nullptr)) CloseHandle(t);
+        return;
+    }
     g_game = GetModuleHandleW(nullptr);
     LoadConfig();
     // The game is DPI-unaware; with Windows display scaling the borderless window would be blurry.
     if (cfg.borderless) SetProcessDPIAware();
     OpenLog();
     LogHeader();
-    if (!winmm.empty()) Log("%s", winmm.c_str());
-    if (GetFileAttributesW((g_dir + L"EvilWithinFix.asi").c_str()) != INVALID_FILE_ATTRIBUTES)
-        Log("WARN EvilWithinFix.asi from an older version is still in the game folder. Delete it: winmm.dll now "
-            "contains the whole fix.");
     ApplyUltrawide(g_game);
     ApplyCommandLine();
     if (HANDLE t = CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr)) CloseHandle(t);
@@ -111,7 +143,6 @@ void Init() {
 }  // namespace
 }  // namespace ewf
 
-// winmm.def lists the exports, so MinGW does not export every symbol and the linker can drop unused Zydis code.
 extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         ewf::g_self = inst;

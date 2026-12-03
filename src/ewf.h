@@ -39,9 +39,9 @@ struct Setting { std::string name, value; bool live; };
 std::vector<Setting> Settings(const Config& c);
 // "Name value" for each setting that differs, or "Name old -> new" with showOld.
 std::string SettingChanges(const std::vector<Setting>& from, const std::vector<Setting>& to, bool showOld);
-// Log lines about TEW_Tweaks, which works alongside this fix: whether its dinput8.dll is
-// loaded, and whether its FOV settings add to ours. Empty when it is not installed.
-std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, const std::wstring& dinput8Path);
+// Log lines about TEW_Tweaks, which works alongside this fix: whether its asi is loaded,
+// and whether its FOV settings add to ours. Empty when it is not installed.
+std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, bool asiLoaded);
 // Reloads the ini when its write time differs from last; the first call only records the time.
 bool ReloadConfigIfChanged(FILETIME& last);
 
@@ -52,9 +52,6 @@ void WriteMem(void* dst, const void* src, size_t n);
 bool FindHudCtorDtor(HMODULE mod, const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]);
 // Accepts a null match, so callers can pass FindPattern's result unchecked.
 bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t offset, safetyhook::MidHookFn fn);
-
-// Points the winmm.dll exports at the system winmm.dll; returns a log line, or nothing when all is well.
-std::string LoadRealWinmm(HMODULE self);
 
 void ApplyUltrawide(HMODULE game);
 bool HookScopeBars(HMODULE game, const std::vector<Section>& text);

@@ -1,10 +1,12 @@
-// Imports winmm.dll at startup, as the game does, with the built fix next to this exe.
+// Imports dinput8.dll at startup, as the game does, with Ultimate ASI Loader and the built asi next to this exe.
 //
 //   static_test.exe
 //
-// The loader runs the fix's DllMain before main, under the loader lock. Exit status 0 when every check passes.
+// The loader loads the asi the way it does in the game. Exit status 0 when every check passes.
 
+#define DIRECTINPUT_VERSION 0x0800
 #include <windows.h>
+#include <dinput.h>
 
 #include <cstdio>
 #include <fstream>
@@ -32,28 +34,23 @@ std::wstring ModulePath(HMODULE mod) {
 int main() {
     std::wstring exe = ModulePath(nullptr);
     std::wstring dir = exe.substr(0, exe.find_last_of(L'\\') + 1);
-    // Called through the import table, so this goes through the fix's stub.
-    DWORD through = timeGetTime();
+    IDirectInput8W* input = nullptr;
+    Check(SUCCEEDED(DirectInput8Create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, IID_IDirectInput8W,
+                                       reinterpret_cast<void**>(&input), nullptr)),
+          "static: the ASI loader passes DirectInput8Create on to the system dinput8.dll");
+    if (input) input->Release();
 
-    // By address, because the fix and the system DLL both have the name winmm.dll.
-    HMODULE ours = nullptr;
-    BOOL found = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       (LPCWSTR)(void*)&timeGetTime, &ours);
-    Check(found && _wcsicmp(ModulePath(ours).c_str(), (dir + L"winmm.dll").c_str()) == 0,
-          "static: the exe's winmm import resolves to the fix next to it");
-    wchar_t sys[MAX_PATH];
-    GetSystemDirectoryW(sys, MAX_PATH);
-    HMODULE real = GetModuleHandleW((std::wstring(sys) + L"\\winmm.dll").c_str());
-    Check(real && real != ours, "static: the system winmm.dll is loaded next to the fix");
-    auto realTime = real ? (DWORD(WINAPI*)())(void*)GetProcAddress(real, "timeGetTime") : nullptr;
-    Check(realTime && realTime() - through < 1000, "static: timeGetTime returns the system time");
+    HMODULE loader = GetModuleHandleW((dir + L"dinput8.dll").c_str());
+    Check(loader != nullptr, "static: the exe's dinput8 import loads the ASI loader next to it");
+    HMODULE fix = GetModuleHandleW((dir + L"EvilWithinFix.asi").c_str());
+    Check(fix != nullptr, "static: the ASI loader loads EvilWithinFix.asi");
 
     std::ifstream f((dir + L"EvilWithinFix.log").c_str());
     std::stringstream log;
     log << f.rdbuf();
     std::string text = log.str();
     Check(text.rfind("EvilWithinFix test - ", 0) == 0, "static: the fix wrote its log during startup");
-    Check(text.find("ERROR winmm") == std::string::npos, "static: the log reports no winmm error");
+    Check(text.find("] Command line: ") != std::string::npos, "static: the fix ran its startup code");
 
     printf("%d of %d checks passed\n", g_checks - g_failed, g_checks);
     fflush(stdout);

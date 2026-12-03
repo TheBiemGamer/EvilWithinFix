@@ -151,37 +151,44 @@ def main():
     if os.name != "nt" and not args.wine:
         sys.exit("wine not found: the tests are Windows programs; pass --wine")
 
-    for folder in ("load", "static"):
-        os.makedirs(os.path.join(ROOT, "build", "tests", folder), exist_ok=True)
+    folders = {name: os.path.join("build", "tests", name) for name in ("load", "static", "guard")}
+    for folder in folders.values():
+        # A file left by an earlier run, such as a winmm.dll from 1.3, would change what the tests load.
+        shutil.rmtree(os.path.join(ROOT, folder), ignore_errors=True)
+        os.makedirs(os.path.join(ROOT, folder))
+        with open(os.path.join(ROOT, folder, "EvilWithinFix.ini"), "w", newline="\r\n") as f:
+            f.write(TEST_INI)
     build.fetch_sources()
     print("building", flush=True)
-    dll = "build/tests/load/winmm.dll"
-    build.compile_dll(args.zig, "test", dll)
-    shutil.copyfile(os.path.join(ROOT, dll), os.path.join(ROOT, "build", "tests", "static", "winmm.dll"))
-    for folder in ("load", "static"):
-        with open(os.path.join(ROOT, "build", "tests", folder, "EvilWithinFix.ini"), "w", newline="\r\n") as f:
-            f.write(TEST_INI)
-    # An empty file stands in for the asi an older version left in the game folder.
-    open(os.path.join(ROOT, "build", "tests", "load", "EvilWithinFix.asi"), "w").close()
-    for folder in ("load", "static"):
-        log = os.path.join(ROOT, "build", "tests", folder, "EvilWithinFix.log")
-        if os.path.exists(log):
-            os.remove(log)
+    asi = os.path.join(folders["load"], "EvilWithinFix.asi")
+    build.compile_dll(args.zig, "test", asi)
+    # The loader can load an asi from scripts\, while the old winmm.dll sits next to the exe.
+    guard_asi = os.path.join(ROOT, folders["guard"], "scripts")
+    os.makedirs(guard_asi)
+    shutil.copyfile(os.path.join(ROOT, asi), os.path.join(ROOT, folders["static"], "EvilWithinFix.asi"))
+    shutil.copyfile(os.path.join(ROOT, asi), os.path.join(guard_asi, "EvilWithinFix.asi"))
+    shutil.copyfile(os.path.join(ROOT, folders["guard"], "EvilWithinFix.ini"), os.path.join(guard_asi, "EvilWithinFix.ini"))
+    build.fetch_loader(os.path.join(folders["static"], "dinput8.dll"))
     mod_test = compile_test(args.zig, "mod_test")
-    load_test = compile_test(args.zig, "load_test")
-    # Next to its own copy of the fix, so its winmm import loads the fix the way the game's does.
-    static_test = compile_test(args.zig, "static_test", "build/tests/static/static_test.exe", ("-lwinmm",))
+    # The fix looks for an old winmm.dll next to the exe, so these tests sit next to theirs.
+    load_test = compile_test(args.zig, "load_test", os.path.join(folders["load"], "load_test.exe"))
+    # Next to the ASI loader, so its dinput8 import starts the loader the way the game's does.
+    static_test = compile_test(args.zig, "static_test", os.path.join(folders["static"], "static_test.exe"),
+                               ("-ldinput8", "-ldxguid"))
+    guard_test = compile_test(args.zig, "guard_test", os.path.join(folders["guard"], "guard_test.exe"))
+    for folder, define in (("guard", "-DOLD_FIX"), ("load", "-DLOADER")):
+        subprocess.run([args.zig, "c++", "-target", "x86_64-windows-gnu", "-shared", "-O2", define, "-o",
+                        os.path.join(folders[folder], "winmm.dll"), "tests/old_winmm.cpp"], cwd=ROOT, check=True)
 
     print("\nchecks", flush=True)
-    with open(os.path.join(ROOT, "src", "winmm_exports.txt"), encoding="utf-8") as f:
-        want = sorted(f.read().split())
-    names = exported_names(os.path.join(ROOT, dll))
-    check(names == want, f"exports: exactly the winmm functions (differ: {sorted(set(names) ^ set(want))})")
+    names = exported_names(os.path.join(ROOT, asi))
+    check(names == ["DllMain"], f"exports: only DllMain (got {names[:5]})")
     check_docs()
 
     run_exe(args.wine, mod_test, *(["--game", os.path.abspath(args.game)] if args.game else []))
-    run_exe(args.wine, load_test, os.path.join("build", "tests", "load"))
-    run_exe(args.wine, static_test, overrides=";winmm=n,b")
+    run_exe(args.wine, load_test, folders["load"])
+    run_exe(args.wine, static_test, overrides=";dinput8=n,b")
+    run_exe(args.wine, guard_test)
 
     print(f"\n{'all tests passed' if not failures else f'{len(failures)} failed: ' + '; '.join(failures)}")
     sys.exit(1 if failures else 0)
