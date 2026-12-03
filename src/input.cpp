@@ -14,15 +14,19 @@ uintptr_t g_menuResume;  // past the game's y conversion
 void ScaleAimMouse(SafetyHookContext& c) {
     float scale = *(float*)(c.rbx + 0x604);
     g_hookRuns[kAimSensitivity]++;
-    // The game switches between a few scales; log each one once.
-    static float seen[8];
-    static int seenCount;
-    if (scale != 1.0f && seenCount < 8 && std::find(seen, seen + seenCount, scale) == seen + seenCount) {
-        seen[seenCount++] = scale;
-        Log("Aim sensitivity: the game uses %.2f while aiming", scale);
-    }
     float aim = cfg.aimSensitivity;
-    if (scale > 0.0f && scale != 1.0f && aim > 0.0f) c.xmm0.f32[0] *= aim / scale;
+    // The game uses a scale per zoom level; log each one once per AimSensitivity value.
+    static float seen[8], seenAim;
+    static int seenCount;
+    if (aim != seenAim) seenAim = aim, seenCount = 0;
+    if (scale <= 0.0f || scale == 1.0f || aim <= 0.0f) return;
+    // 0.35 is the game's normal aim scale; scaling relative to it keeps zoomed views slower in the same ratio.
+    float factor = aim / 0.35f;
+    c.xmm0.f32[0] *= factor;
+    if (seenCount < 8 && std::find(seen, seen + seenCount, scale) == seen + seenCount) {
+        seen[seenCount++] = scale;
+        Log("Aim speed changed: %.2fx -> %.2fx", scale, scale * factor);
+    }
 }
 
 void CarryMenuMouse(SafetyHookContext& c) {

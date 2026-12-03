@@ -104,7 +104,7 @@ void LoadConfig() {
     static const std::pair<const char*, const wchar_t*> tweakKeys[] = {
         {"Console", L"com_allowConsole"},     {"SkipIntroVideo", L"com_skipIntroVideo"},
         {"Anisotropy", L"vt_maxAniso"},       {"VSync", L"r_swapInterval"},
-        {"SkipGlare", L"r_skipGlare"},        {"MouseSmoothing", L"m_smooth"},
+        {"SkipGlare", L"r_skipGlare"},
     };
     cfg.tweaks.clear();
     for (auto& [key, cvar] : tweakKeys) {

@@ -255,6 +255,10 @@ void TestAimMouse() {
     cfg.aimSensitivity = 1.0f;
     ScaleAimMouse(c);
     Check(Near(c.xmm0.f32[0], 2.0f / 0.35f), "aim: 1 cancels the game's 0.35 while aiming");
+    *(float*)(input + 0x604) = 0.07f;
+    c.xmm0.f32[0] = 2.0f;
+    ScaleAimMouse(c);
+    Check(Near(c.xmm0.f32[0], 2.0f / 0.35f), "aim: zoomed views keep their ratio to the normal aim scale");
     *(float*)(input + 0x604) = 1.0f;
     c.xmm0.f32[0] = 2.0f;
     ScaleAimMouse(c);
