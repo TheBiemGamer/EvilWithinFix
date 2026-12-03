@@ -45,17 +45,17 @@ def check(ok, what):
         failures.append(what)
 
 
-def compile_test(zig, name):
-    out = f"build/tests/{name}.exe"
+def compile_test(zig, name, out=None, libs=("-luser32",)):
+    out = out or f"build/tests/{name}.exe"
     subprocess.run([zig, "c++", "-target", "x86_64-windows-gnu", "-O2", "-std=c++23", *build.WARNINGS, *build.INCLUDES,
-                    "-o", out, f"tests/{name}.cpp", *build.library_objects(zig), "-luser32"], cwd=ROOT, check=True)
+                    "-o", out, f"tests/{name}.cpp", *build.library_objects(zig), *libs], cwd=ROOT, check=True)
     return os.path.join(ROOT, out)
 
 
-def run_exe(wine, exe, *args):
+def run_exe(wine, exe, *args, overrides=""):
     cmd = [exe, *args] if wine is None else [wine, exe, *args]
     # A prefix of its own leaves ~/.wine alone; no Mono or Gecko, so a new prefix shows no install dialogs.
-    env = dict(os.environ, WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=",
+    env = dict(os.environ, WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=" + overrides,
                WINEPREFIX=os.environ.get("EWF_WINEPREFIX", os.path.join(ROOT, "build", "wine")))
     print(f"\n{os.path.basename(exe)}", flush=True)
     result = subprocess.run(cmd, cwd=ROOT, env=env)
@@ -151,26 +151,37 @@ def main():
     if os.name != "nt" and not args.wine:
         sys.exit("wine not found: the tests are Windows programs; pass --wine")
 
-    os.makedirs(os.path.join(ROOT, "build", "tests", "load"), exist_ok=True)
+    for folder in ("load", "static"):
+        os.makedirs(os.path.join(ROOT, "build", "tests", folder), exist_ok=True)
     build.fetch_sources()
     print("building", flush=True)
-    asi = "build/tests/load/EvilWithinFix.asi"
-    build.compile_asi(args.zig, "test", asi)
-    with open(os.path.join(ROOT, "build", "tests", "load", "EvilWithinFix.ini"), "w", newline="\r\n") as f:
-        f.write(TEST_INI)
-    log = os.path.join(ROOT, "build", "tests", "load", "EvilWithinFix.log")
-    if os.path.exists(log):
-        os.remove(log)
+    dll = "build/tests/load/winmm.dll"
+    build.compile_dll(args.zig, "test", dll)
+    shutil.copyfile(os.path.join(ROOT, dll), os.path.join(ROOT, "build", "tests", "static", "winmm.dll"))
+    for folder in ("load", "static"):
+        with open(os.path.join(ROOT, "build", "tests", folder, "EvilWithinFix.ini"), "w", newline="\r\n") as f:
+            f.write(TEST_INI)
+    # An empty file stands in for the asi an older version left in the game folder.
+    open(os.path.join(ROOT, "build", "tests", "load", "EvilWithinFix.asi"), "w").close()
+    for folder in ("load", "static"):
+        log = os.path.join(ROOT, "build", "tests", folder, "EvilWithinFix.log")
+        if os.path.exists(log):
+            os.remove(log)
     mod_test = compile_test(args.zig, "mod_test")
     load_test = compile_test(args.zig, "load_test")
+    # Next to its own copy of the fix, so its winmm import loads the fix the way the game's does.
+    static_test = compile_test(args.zig, "static_test", "build/tests/static/static_test.exe", ("-lwinmm",))
 
     print("\nchecks", flush=True)
-    names = exported_names(os.path.join(ROOT, asi))
-    check(names == ["DllMain"], f"exports: only DllMain (found {names})")
+    with open(os.path.join(ROOT, "src", "winmm_exports.txt"), encoding="utf-8") as f:
+        want = sorted(f.read().split())
+    names = exported_names(os.path.join(ROOT, dll))
+    check(names == want, f"exports: exactly the winmm functions (differ: {sorted(set(names) ^ set(want))})")
     check_docs()
 
     run_exe(args.wine, mod_test, *(["--game", os.path.abspath(args.game)] if args.game else []))
     run_exe(args.wine, load_test, os.path.join("build", "tests", "load"))
+    run_exe(args.wine, static_test, overrides=";winmm=n,b")
 
     print(f"\n{'all tests passed' if not failures else f'{len(failures)} failed: ' + '; '.join(failures)}")
     sys.exit(1 if failures else 0)

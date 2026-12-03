@@ -86,6 +86,7 @@ DWORD WINAPI HookThread(LPVOID) {
 }
 
 void Init() {
+    std::string winmm = LoadRealWinmm(g_self);
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(g_self, path, MAX_PATH);
     g_dir = path;
@@ -96,6 +97,10 @@ void Init() {
     if (cfg.borderless) SetProcessDPIAware();
     OpenLog();
     LogHeader();
+    if (!winmm.empty()) Log("%s", winmm.c_str());
+    if (GetFileAttributesW((g_dir + L"EvilWithinFix.asi").c_str()) != INVALID_FILE_ATTRIBUTES)
+        Log("WARN EvilWithinFix.asi from an older version is still in the game folder. Delete it: winmm.dll now "
+            "contains the whole fix.");
     ApplyUltrawide(g_game);
     ApplyCommandLine();
     if (HANDLE t = CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr)) CloseHandle(t);
@@ -106,9 +111,8 @@ void Init() {
 }  // namespace
 }  // namespace ewf
 
-// One explicit export stops MinGW from exporting every safetyhook and Zydis symbol,
-// which also lets the linker drop the parts of Zydis we do not use.
-extern "C" __declspec(dllexport) BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+// winmm.def lists the exports, so MinGW does not export every symbol and the linker can drop unused Zydis code.
+extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         ewf::g_self = inst;
         DisableThreadLibraryCalls(inst);

@@ -11,7 +11,7 @@
 
 namespace ewf {
 
-extern std::wstring g_dir;  // the folder of this asi, with a trailing slash
+extern std::wstring g_dir;  // the folder of this DLL, with a trailing slash
 void OpenLog();
 // Log starts each line with the time since OpenLog; LogPlain is for the header.
 void Log(const char* fmt, ...);
@@ -52,6 +52,9 @@ void WriteMem(void* dst, const void* src, size_t n);
 bool FindHudCtorDtor(HMODULE mod, const std::vector<Section>& text, const char* typeName, uint8_t* sites[2]);
 // Accepts a null match, so callers can pass FindPattern's result unchecked.
 bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t offset, safetyhook::MidHookFn fn);
+
+// Points the winmm.dll exports at the system winmm.dll; returns a log line, or nothing when all is well.
+std::string LoadRealWinmm(HMODULE self);
 
 void ApplyUltrawide(HMODULE game);
 bool HookScopeBars(HMODULE game, const std::vector<Section>& text);
