@@ -82,7 +82,13 @@ The game saves these in its own config, so an empty value keeps the last saved s
 
 ## Tested
 
-Version 1.4 was tested on the last Steam update of the game (build 5566C3D1), on Linux with Proton-CachyOS 11.0 at 3440x1440, together with TEW_Tweaks 1.1. It was not tested on Windows.
+Version 1.4 was tested on the last Steam update of the game (build 5566C3D1), on Linux with Proton-CachyOS 11.0 at 3440x1440, together with TEW_Tweaks 1.1.
+
+Every fix went in and ran during play: the ultrawide image without black bars in cutscenes, borderless fullscreen, camera sway, scene shake, FOV, aim sensitivity, the menu cursor and the sniper scope. The console, intro skip and the other engine settings applied at startup. Changes to `CameraSway` and `FOV.Scale` in the ini applied while the game ran.
+
+TEW_Tweaks ran next to it with its HUD raise, full-screen scope, stamina and grab fix on, its own FOV off and `Scale` at 1.2 in this fix.
+
+It was not tested on Windows.
 
 ## Troubleshooting
 
