@@ -54,7 +54,7 @@ All settings are in `EvilWithinFix.ini` in the game folder. Settings marked "app
 | `[Camera] CameraSway` | `0.5` | Camera sway while you stand, walk and run. `1` is the game's sway, `0` turns it off. |
 | `[Camera] SceneShake` | `1` | Extra handheld-camera shake in some scenes. `1` is the game's shake, `0` turns it off. |
 | `[FOV] Scale` | `1` | Field of view multiplier. `1.2` is 20% wider. |
-| `[Mouse] AimSensitivity` | `0` | Mouse speed while aiming, compared to normal. `1` is the same speed. `0` keeps the game's slowdown to 0.35. |
+| `[Mouse] AimSensitivity` | `0` | Mouse speed while aiming, compared to normal. `1` is the same speed. `0` keeps the game's slowdown to 0.35. Zoomed views stay slower in the same ratio. |
 | `[Mouse] FixMenuCursor` | `1` | Lets the menu cursor move freely instead of sticking to one axis. |
 
 ![The same spot at FOV Scale 1.0 (top) and 1.2 (bottom).](docs/fov-comparison.jpg)
@@ -70,7 +70,6 @@ The game saves these in its own config, so an empty value keeps the last saved s
 | `[Tweaks] Anisotropy` | `4` | Anisotropic texture filtering. `4` is the engine's maximum. |
 | `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#other-mods) fixes that. |
 | `[Tweaks] SkipGlare` | `1` | Turns off post-processing (glare, bloom), for higher FPS and a flatter image. |
-| `[Tweaks] MouseSmoothing` | `0` | `0` turns off mouse smoothing and acceleration. |
 | `[Console] ExtraArgs` | empty | Other console commands to run at startup, for example `+r_lensflare 0`. |
 
 ## Other mods
