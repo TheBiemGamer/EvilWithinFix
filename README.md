@@ -104,7 +104,7 @@ To run the tests:
 python3 tests/run.py --game path/to/EvilWithin.exe    # on Windows: py tests\run.py ...
 ```
 
-The tests are Windows programs, so on Linux they need Wine. `--game` takes a copy of the game exe with its code decrypted by [Steamless](https://github.com/atom0s/Steamless), and checks every hook against the real game. Without it, those checks are skipped.
+The tests are Windows programs, so on Linux they need Wine. `--game` takes a copy of the game exe with its code decrypted by [Steamless](https://github.com/atom0s/Steamless), and checks every hook against the real game. Without it, those checks are skipped. GitHub Actions runs the tests on Windows for every pull request, without the game.
 
 ## Credits
 

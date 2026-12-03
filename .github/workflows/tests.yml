@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    # A hang during DLL loading shows up as a timeout instead of a six-hour run.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Run the tests on Windows
+        run: python tests/run.py
+
+      - name: Build the release files
+        run: python build.py
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: EvilWithinFix
+          path: dist/
