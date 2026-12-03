@@ -19,8 +19,10 @@ Camera, FOV and mouse settings apply while the game runs: save the ini and they'
 ## Installation
 
 1. Download the zip from the [latest release](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest).
-2. Extract `EvilWithinFix.asi`, `EvilWithinFix.ini` and `winmm.dll` into the game folder, next to `EvilWithin.exe`.
+2. Extract `winmm.dll` and `EvilWithinFix.ini` into the game folder, next to `EvilWithin.exe`.
 3. Change the settings in `EvilWithinFix.ini` if you want.
+
+Versions 1.2.2 and older also came with `EvilWithinFix.asi`. Delete it when you update: `winmm.dll` now contains the whole fix. It replaces the ASI loader those versions shipped, so other `.asi` mods need a loader of their own.
 
 The fix works on Windows, and on Linux and Steam Deck with Proton. It is made for the current Steam version; versions from other stores are not tested.
 
@@ -88,7 +90,7 @@ The fix writes `EvilWithinFix.log` next to the game exe. The `Ready` line shows 
 
 ## Building
 
-Building needs [Zig](https://ziglang.org) as the cross-compiler and Python 3, on Linux or Windows. The script downloads safetyhook, inipp and the ASI loader at fixed versions and checks their hashes:
+Building needs [Zig](https://ziglang.org) as the cross-compiler and Python 3, on Linux or Windows. The script downloads safetyhook and inipp at fixed versions and checks their hashes:
 
 ```sh
 python3 build.py    # on Windows: py build.py
@@ -106,7 +108,6 @@ The tests are Windows programs, so on Linux they need Wine. `--game` takes a cop
 
 ## Credits
 
-- [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG, which loads the fix.
 - [safetyhook](https://github.com/cursey/safetyhook) by cursey, used for the code hooks, with [Zydis](https://github.com/zyantific/zydis) by zyantific.
 - [inipp](https://github.com/mcmtroffaes/inipp) by Matthias C. M. Troffaes, which reads the ini file.
 - [SUWSF](https://github.com/PhantomGamers/SUWSF) by PhantomGamers and the [The Evil Within patch](https://github.com/santerus349/SUWSF-Patches/releases/tag/TEW) for it by santerus349, which the ultrawide fix is based on.

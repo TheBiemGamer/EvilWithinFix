@@ -17,7 +17,6 @@ import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-UAL_VERSION = "v10.0.5"
 SAFETYHOOK_VERSION = "v0.7.0"  # bundles Zydis v4.0.0
 INIPP_COMMIT = "3f224f1eed7a67d5d7e5fc8cab72de02a056b966"
 
@@ -29,15 +28,8 @@ INIPP_H = (
     f"https://raw.githubusercontent.com/mcmtroffaes/inipp/{INIPP_COMMIT}/inipp/inipp.h",
     "f8d34e624d3e5ddc600646414280f8750ae991c577536857ec4d8ce5792527a7",
 )
-UAL_ZIP = (
-    f"https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/{UAL_VERSION}/Ultimate-ASI-Loader_x64.zip",
-    "0da70825976f4b051e45de10adffcea35e952b8ac58bfda4f5b9e4bef1d9ba4b",
-)
 # The release ships these libraries in binary form, so their licenses go with it, in one file.
 NOTICES = [
-    (f"Ultimate ASI Loader {UAL_VERSION} (winmm.dll)", "https://github.com/ThirteenAG/Ultimate-ASI-Loader",
-     f"https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/{UAL_VERSION}/license",
-     "ceca73c504e39084b0b80d2a437aea9988313d1915418d3c629c3e4a8313f5a1"),
     (f"safetyhook {SAFETYHOOK_VERSION}", "https://github.com/cursey/safetyhook",
      f"https://raw.githubusercontent.com/cursey/safetyhook/{SAFETYHOOK_VERSION}/LICENSE",
      "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b"),
@@ -115,11 +107,29 @@ def library_objects(zig):
     return ["build/safetyhook.o", "build/zydis.o"]
 
 
-def compile_asi(zig, version, out="dist/EvilWithinFix.asi"):
+def write_proxy():
+    """Generates the winmm.dll exports from src/winmm_exports.txt: each one jumps to the system winmm.dll."""
+    with open(path("src", "winmm_exports.txt"), encoding="utf-8") as f:
+        names = f.read().split()
+    stubs = ["    .text"]
+    for i, name in enumerate(names):
+        stubs += [f"    .globl ewf_winmm_{name}", f"ewf_winmm_{name}:", f"    jmpq *g_winmmProcs+{8 * i}(%rip)"]
+    files = {
+        "winmm_stubs.S": "\n".join(stubs) + "\n",
+        "winmm.def": "LIBRARY winmm.dll\nEXPORTS\n" + "".join(f"    {n}=ewf_winmm_{n}\n" for n in names),
+        "winmm_names.inc": "".join(f'"{n}",\n' for n in names),
+    }
+    for name, text in files.items():
+        write_file(path("build", "proxy", name), text.encode())
+    return ["build/proxy/winmm_stubs.S", "build/proxy/winmm.def"]
+
+
+def compile_dll(zig, version, out="dist/winmm.dll"):
     sources = sorted("src/" + f for f in os.listdir(path("src")) if f.endswith(".cpp"))
     subprocess.run([zig, "c++", "-target", "x86_64-windows-gnu", "-shared", "-O2", "-s", "-ffunction-sections",
                     "-fdata-sections", "-Wl,--gc-sections", f'-DEWF_VERSION="{version}"', "-std=c++23",
-                    *WARNINGS, *INCLUDES, "-o", out, *sources, *library_objects(zig), "-luser32"],
+                    *WARNINGS, *INCLUDES, "-Ibuild/proxy", "-o", out, *sources, *write_proxy(),
+                    *library_objects(zig), "-luser32"],
                    cwd=ROOT, check=True)
     folder = os.path.dirname(path(out))
     for f in os.listdir(folder):
@@ -134,14 +144,6 @@ def write_notices():
         out += f"{name}\n{home}\n\n{text}\n\n"
     with open(path("dist", "THIRD-PARTY-NOTICES.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
-
-
-def fetch_loader():
-    if os.path.isfile(path("dist", "winmm.dll")):
-        return
-    with zipfile.ZipFile(io.BytesIO(download(*UAL_ZIP))) as z:
-        name = next(n for n in z.namelist() if os.path.basename(n).lower() in ("dinput8.dll", "winmm.dll"))
-        write_file(path("dist", "winmm.dll"), z.read(name))
 
 
 def find_zig():
@@ -160,11 +162,13 @@ def main():
     os.makedirs(path("dist"), exist_ok=True)
     os.makedirs(path("build"), exist_ok=True)
     fetch_sources()
-    compile_asi(args.zig, args.version)
+    # The fix was EvilWithinFix.asi, loaded by Ultimate ASI Loader, before it became winmm.dll itself.
+    if os.path.exists(path("dist", "EvilWithinFix.asi")):
+        os.remove(path("dist", "EvilWithinFix.asi"))
+    compile_dll(args.zig, args.version)
     for f in ("EvilWithinFix.ini", "LICENSE"):
         shutil.copyfile(path(f), path("dist", f))
     write_notices()
-    fetch_loader()
     for f in sorted(os.listdir(path("dist"))):
         print(f"{os.path.getsize(path('dist', f)):>9}  dist/{f}")
 
