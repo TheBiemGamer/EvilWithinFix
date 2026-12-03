@@ -1,7 +1,8 @@
-// Loads the built winmm.dll outside the game and checks what it does at startup.
+// Loads the built asi outside the game and checks what it does at startup.
 //
-//   load_test.exe <folder with the built winmm.dll and the test ini>
+//   load_test.exe <folder with this exe, the built EvilWithinFix.asi, the test ini and a winmm.dll>
 //
+// The winmm.dll stands in for the one from 1.2.2, so the fix must start next to it.
 // This process is not the game, so the game patches report "not found". It makes a window of its own,
 // invisible but framed, for the borderless fix to find. Exit status 0 when every check passes.
 
@@ -47,39 +48,10 @@ int main(int argc, char** argv) {
     SetLayeredWindowAttributes(win, 0, 0, LWA_ALPHA);
     ShowWindow(win, SW_SHOWNA);
 
-    HMODULE mod = LoadLibraryA((dir + "\\winmm.dll").c_str());
-    Check(mod != nullptr, "load: the fix's winmm.dll loads");
+    Check(LoadLibraryA((dir + "\\winmm.dll").c_str()) != nullptr, "load: the stand-in for the 1.2.2 winmm.dll loads");
+    HMODULE mod = LoadLibraryA((dir + "\\EvilWithinFix.asi").c_str());
+    Check(mod != nullptr, "load: EvilWithinFix.asi loads");
     if (!mod) return 1;
-
-    wchar_t sys[MAX_PATH];
-    GetSystemDirectoryW(sys, MAX_PATH);
-    HMODULE real = GetModuleHandleW((std::wstring(sys) + L"\\winmm.dll").c_str());
-    Check(real && real != mod, "winmm: the system winmm.dll is loaded next to the fix");
-    using TimeFn = DWORD(WINAPI*)();
-    auto ourTime = (TimeFn)(void*)GetProcAddress(mod, "timeGetTime");
-    auto realTime = real ? (TimeFn)(void*)GetProcAddress(real, "timeGetTime") : nullptr;
-    DWORD realNow = realTime ? realTime() : 0, through = ourTime ? ourTime() : 0;
-    Check(ourTime && realTime && ourTime != realTime && through - realNow < 1000,
-          "winmm: timeGetTime goes through the fix to the system winmm.dll");
-    auto ourVersion = (UINT(WINAPI*)())(void*)GetProcAddress(mod, "mmsystemGetVersion");
-    auto realVersion = real ? (UINT(WINAPI*)())(void*)GetProcAddress(real, "mmsystemGetVersion") : nullptr;
-    Check(ourVersion && realVersion && ourVersion() == realVersion(), "winmm: mmsystemGetVersion returns the system value");
-
-    // Each export is a jmp [rip+x] stub; its slot must hold the system function of the same name,
-    // or, for a name the system DLL lacks, code in the fix that is not itself a stub.
-    auto nt = (IMAGE_NT_HEADERS*)((uint8_t*)mod + ((IMAGE_DOS_HEADER*)mod)->e_lfanew);
-    auto inFix = [&](void* p) { return p >= (void*)mod && p < (void*)((uint8_t*)mod + nt->OptionalHeader.SizeOfImage); };
-    std::ifstream names("src\\winmm_exports.txt");
-    int count = 0, right = 0;
-    for (std::string name; names >> name; count++) {
-        auto stub = (const uint8_t*)(void*)GetProcAddress(mod, name.c_str());
-        if (!stub || stub[0] != 0xFF || stub[1] != 0x25) continue;
-        void* target = *(void* const*)(stub + 6 + *(const int32_t*)(stub + 2));
-        void* want = real ? (void*)GetProcAddress(real, name.c_str()) : nullptr;
-        auto code = (const uint8_t*)target;
-        if (want ? target == want : inFix(target) && !(code[0] == 0xFF && code[1] == 0x25)) right++;
-    }
-    Check(count > 0 && right == count, "winmm: every export jumps to the system function of the same name");
 
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
@@ -123,9 +95,6 @@ int main(int argc, char** argv) {
     Check(has("] ERROR Ultrawide: game code not found."), "log: a missing patch is an error, with the time");
     Check(has("] Command line: "), "log: shows the command line");
     Check(has("] Borderless: window set to "), "log: the borderless fix reports the window");
-    Check(!has("ERROR winmm"), "log: the system winmm.dll loaded");
-    Check(has("] WARN EvilWithinFix.asi from an older version is still in the game folder."),
-          "log: warns about the asi an older version left behind");
 
     DestroyWindow(win);
     printf("%d of %d checks passed\n", g_checks - g_failed, g_checks);

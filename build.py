@@ -17,6 +17,7 @@ import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+UAL_VERSION = "v10.1.2"
 SAFETYHOOK_VERSION = "v0.7.0"  # bundles Zydis v4.0.0
 INIPP_COMMIT = "3f224f1eed7a67d5d7e5fc8cab72de02a056b966"
 
@@ -28,8 +29,15 @@ INIPP_H = (
     f"https://raw.githubusercontent.com/mcmtroffaes/inipp/{INIPP_COMMIT}/inipp/inipp.h",
     "f8d34e624d3e5ddc600646414280f8750ae991c577536857ec4d8ce5792527a7",
 )
+UAL_ZIP = (
+    f"https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/{UAL_VERSION}/Ultimate-ASI-Loader-NoPDB_x64.zip",
+    "b0ba9ddb919ea41f206c3acfbb016264bfecbb4a1683a8c3529ce02eec330c9f",
+)
 # The release ships these libraries in binary form, so their licenses go with it, in one file.
 NOTICES = [
+    (f"Ultimate ASI Loader {UAL_VERSION} (dinput8.dll)", "https://github.com/ThirteenAG/Ultimate-ASI-Loader",
+     f"https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/{UAL_VERSION}/license",
+     "ceca73c504e39084b0b80d2a437aea9988313d1915418d3c629c3e4a8313f5a1"),
     (f"safetyhook {SAFETYHOOK_VERSION}", "https://github.com/cursey/safetyhook",
      f"https://raw.githubusercontent.com/cursey/safetyhook/{SAFETYHOOK_VERSION}/LICENSE",
      "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b"),
@@ -64,11 +72,15 @@ def write_file(file, data):
 
 
 def cached(file, url, sha256):
-    """Returns the file's bytes, downloading it first if it is missing."""
-    if not os.path.isfile(file):
-        write_file(file, download(url, sha256))
-    with open(file, "rb") as f:
-        return f.read()
+    """Returns the file's bytes, downloading it again if it is missing or does not match its hash."""
+    if os.path.isfile(file):
+        with open(file, "rb") as f:
+            data = f.read()
+        if hashlib.sha256(data).hexdigest() == sha256:
+            return data
+    data = download(url, sha256)
+    write_file(file, data)
+    return data
 
 
 def fetch_sources():
@@ -107,34 +119,23 @@ def library_objects(zig):
     return ["build/safetyhook.o", "build/zydis.o"]
 
 
-def write_proxy():
-    """Generates the winmm.dll exports from src/winmm_exports.txt: each one jumps to the system winmm.dll."""
-    with open(path("src", "winmm_exports.txt"), encoding="utf-8") as f:
-        names = f.read().split()
-    stubs = ["    .text"]
-    for i, name in enumerate(names):
-        stubs += [f"    .globl ewf_winmm_{name}", f"ewf_winmm_{name}:", f"    jmpq *g_winmmProcs+{8 * i}(%rip)"]
-    files = {
-        "winmm_stubs.S": "\n".join(stubs) + "\n",
-        "winmm.def": "LIBRARY winmm.dll\nEXPORTS\n" + "".join(f"    {n}=ewf_winmm_{n}\n" for n in names),
-        "winmm_names.inc": "".join(f'"{n}",\n' for n in names),
-    }
-    for name, text in files.items():
-        write_file(path("build", "proxy", name), text.encode())
-    return ["build/proxy/winmm_stubs.S", "build/proxy/winmm.def"]
-
-
-def compile_dll(zig, version, out="dist/winmm.dll"):
+# The .def file exports only DllMain; with no export listed, MinGW exports every symbol and keeps unused Zydis code.
+def compile_dll(zig, version, out="dist/EvilWithinFix.asi"):
     sources = sorted("src/" + f for f in os.listdir(path("src")) if f.endswith(".cpp"))
     subprocess.run([zig, "c++", "-target", "x86_64-windows-gnu", "-shared", "-O2", "-s", "-ffunction-sections",
                     "-fdata-sections", "-Wl,--gc-sections", f'-DEWF_VERSION="{version}"', "-std=c++23",
-                    *WARNINGS, *INCLUDES, "-Ibuild/proxy", "-o", out, *sources, *write_proxy(),
-                    *library_objects(zig), "-luser32"],
+                    *WARNINGS, *INCLUDES, "-o", out, *sources, "src/EvilWithinFix.def", *library_objects(zig), "-luser32"],
                    cwd=ROOT, check=True)
     folder = os.path.dirname(path(out))
     for f in os.listdir(folder):
         if f.endswith((".lib", ".pdb")):
             os.remove(os.path.join(folder, f))
+
+
+def fetch_loader(out="dist/dinput8.dll"):
+    """Ultimate ASI Loader, which the game loads as dinput8.dll and which then loads the asi."""
+    with zipfile.ZipFile(io.BytesIO(cached(path("build", f"ual-{UAL_VERSION}.zip"), *UAL_ZIP))) as z:
+        write_file(path(out), z.read("dinput8.dll"))
 
 
 def write_notices():
@@ -162,10 +163,11 @@ def main():
     os.makedirs(path("dist"), exist_ok=True)
     os.makedirs(path("build"), exist_ok=True)
     fetch_sources()
-    # The fix was EvilWithinFix.asi, loaded by Ultimate ASI Loader, before it became winmm.dll itself.
-    if os.path.exists(path("dist", "EvilWithinFix.asi")):
-        os.remove(path("dist", "EvilWithinFix.asi"))
+    # Versions 1.3.x built the whole fix as winmm.dll.
+    if os.path.exists(path("dist", "winmm.dll")):
+        os.remove(path("dist", "winmm.dll"))
     compile_dll(args.zig, args.version)
+    fetch_loader()
     for f in ("EvilWithinFix.ini", "LICENSE"):
         shutil.copyfile(path(f), path("dist", f))
     write_notices()

@@ -157,13 +157,12 @@ std::string SettingChanges(const std::vector<Setting>& from, const std::vector<S
     return out;
 }
 
-std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, const std::wstring& dinput8Path) {
+std::vector<std::string> TewTweaksReport(const std::wstring& gameDir, bool asiLoaded) {
     std::ifstream file(std::filesystem::path(gameDir + L"TEW_Tweaks.ini"));
     if (!file) return {};
-    std::wstring dinput8Dir = dinput8Path.substr(0, dinput8Path.find_last_of(L"\\/") + 1);
-    if (dinput8Path.empty() || _wcsicmp(dinput8Dir.c_str(), gameDir.c_str()) != 0)
-        return {"WARN TEW_Tweaks: TEW_Tweaks.ini is in the game folder, but its dinput8.dll is not loaded. "
-                "On Linux and Steam Deck, add dinput8=n,b to WINEDLLOVERRIDES."};
+    if (!asiLoaded)
+        return {"WARN TEW_Tweaks: TEW_Tweaks.ini is in the game folder, but TEW_Tweaks.asi is not loaded. "
+                "This fix works with TEW_Tweaks 1.1 and newer: update TEW_Tweaks."};
     std::vector<std::string> out = {"TEW_Tweaks: loaded"};
     inipp::Ini<char> ini;
     ini.parse(file);

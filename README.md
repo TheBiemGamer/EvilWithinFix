@@ -16,23 +16,31 @@ A fix for the Steam version of **The Evil Within**. It adds ultrawide support, b
 
 Camera, FOV and mouse settings apply while the game runs: save the ini and they're reloaded.
 
+## TEW_Tweaks
+
+[TEW_Tweaks](https://github.com/andrewRCr/tew-tweaks) by andrewRCr is made to run together with this fix. It gives you more stamina, as in the game's newer MS Store version, and stops enemy grabs from draining your health faster above 30 FPS. Without the black bars, it also moves the HUD to a natural height and lets the sniper scope fill the screen. This fix works with TEW_Tweaks 1.1 and newer.
+
+Both mods can widen the field of view, and the two multiply. Set `fov` and `aim_fov` to 0 in `TEW_Tweaks.ini`, or keep `Scale` at 1 here.
+
 ## Installation
 
 1. Download the zip from the [latest release](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest).
-2. Extract `winmm.dll` and `EvilWithinFix.ini` into the game folder, next to `EvilWithin.exe`.
+2. Extract `EvilWithinFix.asi`, `dinput8.dll` and `EvilWithinFix.ini` into the game folder, next to `EvilWithin.exe`.
 3. Change the settings in `EvilWithinFix.ini` if you want.
 
-Versions 1.2.2 and older also came with `EvilWithinFix.asi`. Delete it when you update: `winmm.dll` now contains the whole fix. It replaces the ASI loader those versions shipped, so other `.asi` mods need a loader of their own.
+When you update from an older version, delete `winmm.dll` from the game folder first. Versions 1.3.0 and 1.3.1 were a single `winmm.dll`. If it stays, the game shows a message and this version stays off.
 
 The fix works on Windows, and on Linux and Steam Deck with Proton. It is made for the current Steam version; versions from other stores are not tested.
 
 ### Linux / Steam Deck (Proton)
 
-Also add this to the game's Steam launch options so Proton loads the included `winmm.dll`:
+Also add this to the game's Steam launch options so Proton loads the included `dinput8.dll`:
 
 ```
-WINEDLLOVERRIDES="winmm=n,b" %command%
+WINEDLLOVERRIDES="dinput8=n,b" %command%
 ```
+
+If the launch options still have a `winmm` line from an older version, replace it with this one.
 
 ## Configuration
 
@@ -68,20 +76,19 @@ The game saves these in its own config, so an empty value keeps the last saved s
 | `[Tweaks] Console` | `1` | Developer console, opened with the Insert key. |
 | `[Tweaks] SkipIntroVideo` | `1` | Skips the video before the main menu. |
 | `[Tweaks] Anisotropy` | `4` | Anisotropic texture filtering. `4` is the engine's maximum. |
-| `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#other-mods) fixes that. |
+| `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#tew_tweaks) fixes that. |
 | `[Tweaks] SkipGlare` | `1` | Turns off post-processing (glare, bloom), for higher FPS and a flatter image. |
 | `[Console] ExtraArgs` | empty | Other console commands to run at startup, for example `+r_lensflare 0`. |
 
-## Other mods
+## Tested
 
-[TEW_Tweaks](https://github.com/andrewRCr/tew-tweaks) by andrewRCr works alongside this fix. It adds more stamina, a grab health drain fix, more responsive shooting, a raised HUD and a full-screen sniper scope. Both mods were tested together with TEW_Tweaks 1.0 at 3440x1440, including its `toward_edge` and `fullscreen_scope` settings.
+Version 1.4 was tested on the last Steam update of the game (build 5566C3D1), on Linux with Proton-CachyOS 11.0 at 3440x1440, together with TEW_Tweaks 1.1.
 
-- Both mods can widen the field of view, and the two multiply. Set `fov` and `aim_fov` to 0 in `TEW_Tweaks.ini`, or keep `Scale` at 1 here.
-- On Linux, Proton needs to load both DLLs:
+Every fix went in and ran during play: the ultrawide image without black bars in cutscenes, borderless fullscreen, camera sway, scene shake, FOV, aim sensitivity, the menu cursor and the sniper scope. The console, intro skip and the other engine settings applied at startup. Changes to `CameraSway` and `FOV.Scale` in the ini applied while the game ran.
 
-```
-WINEDLLOVERRIDES="winmm,dinput8=n,b" %command%
-```
+TEW_Tweaks ran next to it with its HUD raise, full-screen scope, stamina and grab fix on, its own FOV off and `Scale` at 1.2 in this fix.
+
+It was not tested on Windows.
 
 ## Troubleshooting
 
@@ -89,7 +96,7 @@ The fix writes `EvilWithinFix.log` next to the game exe. The `Ready` line shows 
 
 ## Building
 
-Building needs [Zig](https://ziglang.org) as the cross-compiler and Python 3, on Linux or Windows. The script downloads safetyhook and inipp at fixed versions and checks their hashes:
+Building needs [Zig](https://ziglang.org) as the cross-compiler and Python 3, on Linux or Windows. The script downloads safetyhook, inipp and Ultimate ASI Loader at fixed versions and checks their hashes:
 
 ```sh
 python3 build.py    # on Windows: py build.py
@@ -107,6 +114,7 @@ The tests are Windows programs, so on Linux they need Wine. `--game` takes a cop
 
 ## Credits
 
+- [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG, which loads the fix (included as `dinput8.dll`).
 - [safetyhook](https://github.com/cursey/safetyhook) by cursey, used for the code hooks, with [Zydis](https://github.com/zyantific/zydis) by zyantific.
 - [inipp](https://github.com/mcmtroffaes/inipp) by Matthias C. M. Troffaes, which reads the ini file.
 - [SUWSF](https://github.com/PhantomGamers/SUWSF) by PhantomGamers and the [The Evil Within patch](https://github.com/santerus349/SUWSF-Patches/releases/tag/TEW) for it by santerus349, which the ultrawide fix is based on.
