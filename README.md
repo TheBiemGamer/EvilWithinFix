@@ -23,7 +23,7 @@ Ultrawide support, borderless fullscreen, a steadier camera and an FOV setting f
    ```
 
 > [!IMPORTANT]
-> Updating from 1.3 or older? Delete the old `winmm.dll` from the game folder and replace any `winmm` launch option with the one above. While a 1.3 `winmm.dll` stays, the game shows a warning and this version stays off.
+> Updating from 1.3 or older? Delete the old `winmm.dll` from the game folder and replace any `winmm` launch option with the one above.
 
 ## Configuration
 
