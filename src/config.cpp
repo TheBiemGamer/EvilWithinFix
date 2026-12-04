@@ -100,6 +100,7 @@ void LoadConfig() {
     cfg.aimSensitivity = std::max(0.0f, IniFloat(s["Mouse"], "AimSensitivity", 0.0f));
     cfg.fixMenuCursor = IniBool(s["Mouse"], "FixMenuCursor", true);
     cfg.borderless = IniBool(s["Display"], "Borderless", true);
+    cfg.fastStartup = IniBool(s["Tweaks"], "FastStartup", false);
     // ini key -> cvar; an empty value leaves the game's own setting alone
     static const std::pair<const char*, const wchar_t*> tweakKeys[] = {
         {"Console", L"com_allowConsole"},     {"SkipIntroVideo", L"com_skipIntroVideo"},
@@ -134,6 +135,7 @@ std::vector<Setting> Settings(const Config& c) {
     return {
         {"General.Log", num(c.log), false},
         {"Display.Borderless", num(c.borderless), false},
+        {"Tweaks.FastStartup", num(c.fastStartup), false},
         {"Ultrawide.Enabled", num(c.ultrawide), false},
         {"Ultrawide.Width", num(c.width), false},
         {"Ultrawide.Height", num(c.height), false},

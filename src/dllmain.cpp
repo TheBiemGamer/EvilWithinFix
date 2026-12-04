@@ -56,6 +56,7 @@ DWORD WINAPI HookThread(LPVOID) {
     if (text.empty()) return 0;
     const char* probe = "F2 0F 10 83 80 00 00 00 F2 0F 10 8B 88 00 00 00 F2 0F 10 93 90 00 00 00";
     for (int i = 0; i < 1200 && !FindPattern(text, probe); i++) Sleep(100);
+    ApplyFastStartup(text);
     bool ok = HookSceneShake(text);
     ok |= HookCameraSway(text);
     ok |= HookFov(text);

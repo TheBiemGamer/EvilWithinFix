@@ -2,7 +2,7 @@
 
 # EvilWithinFix
 
-Ultrawide support, borderless fullscreen, less camera sway and an FOV setting for the Steam version of **The Evil Within**.
+Ultrawide and quality-of-life fixes for the Steam version of **The Evil Within**.
 
 [![Latest release](https://img.shields.io/github/v/release/TheBiemGamer/EvilWithinFix)](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/TheBiemGamer/EvilWithinFix/total)](https://github.com/TheBiemGamer/EvilWithinFix/releases)
@@ -11,6 +11,16 @@ Ultrawide support, borderless fullscreen, less camera sway and an FOV setting fo
 </div>
 
 ![Gameplay at 3440x1440. Top: the game without the fix, a 16:9 image with black bars at the sides. Bottom: with EvilWithinFix, the full 21:9 width.](docs/gameplay-comparison.jpg)
+
+## Features
+
+- **Ultrawide:** the full width of 21:9 and wider screens, in gameplay and cutscenes, without black bars.
+- **Borderless fullscreen** on your primary monitor.
+- **Less camera sway** while walking and running, or none at all.
+- **FOV setting** that applies live while you play.
+- **Mouse fixes:** an aim speed setting, and a menu cursor that moves freely.
+- **Fast startup** (optional): from the logo screen straight to the menu.
+- **Works with [TEW_Tweaks](#works-with-tew_tweaks):** both mods run side by side.
 
 ## Install
 
@@ -24,6 +34,13 @@ Ultrawide support, borderless fullscreen, less camera sway and an FOV setting fo
 
 > [!IMPORTANT]
 > Updating from 1.3 or older? Delete the old `winmm.dll` from the game folder and replace any `winmm` launch option with the one above.
+
+## Works with TEW_Tweaks
+
+[TEW_Tweaks](https://github.com/andrewRCr/tew-tweaks) by andrewRCr runs together with this fix. It gives more stamina, as in the game's newer MS Store version, and stops enemy grabs from draining health faster above 30 FPS. Without the black bars, it also moves the HUD to a natural height and lets the sniper scope fill the screen. Use version 1.1 or newer; both mods share the same `dinput8.dll`.
+
+> [!TIP]
+> Both mods can widen the field of view, and the two multiply. Set `fov` and `aim_fov` to `0` under `[fov]` in `TEW_Tweaks.ini`, or keep `[FOV] Scale` at `1` here.
 
 ## Configuration
 
@@ -52,23 +69,17 @@ All settings are in `EvilWithinFix.ini`. Camera, FOV and mouse settings apply as
 
 ### Engine settings
 
-The game saves the `[Tweaks]` values in its own config, so an empty value keeps the last saved setting.
+These apply when the game starts. The game saves the other settings in this table in its own config, so an empty value keeps the last saved setting.
 
 | Option | Default | What it does |
 | --- | --- | --- |
+| `[Tweaks] FastStartup` | `0` | Goes from the logo screen straight to the menu, and skips the photosensitivity warning, "press any key" and the "Loading Profile Data" dialog. |
 | `[Tweaks] Console` | `1` | Developer console, opened with <kbd>Insert</kbd>. |
 | `[Tweaks] SkipIntroVideo` | `1` | Skips the video before the main menu. |
 | `[Tweaks] Anisotropy` | `4` | Anisotropic filtering. `4` is the engine's maximum. |
-| `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#tew_tweaks) fixes that. |
-| `[Tweaks] SkipGlare` | `1` | Turns off glare and bloom, for higher FPS and a flatter image. |
+| `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#works-with-tew_tweaks) fixes that. |
+| `[Tweaks] SkipGlare` | `0` | `1` turns off glare and bloom, for higher FPS and a flatter image. |
 | `[Console] ExtraArgs` | empty | Extra console commands for startup, such as `+r_lensflare 0`. They run last, so they win over the settings above. |
-
-## TEW_Tweaks
-
-[TEW_Tweaks](https://github.com/andrewRCr/tew-tweaks) by andrewRCr runs together with this fix. It gives more stamina, as in the game's newer MS Store version, and stops enemy grabs from draining health faster above 30 FPS. Without the black bars, it also moves the HUD to a natural height and lets the sniper scope fill the screen. Use version 1.1 or newer; both mods share the same `dinput8.dll`.
-
-> [!TIP]
-> Both mods can widen the field of view, and the two multiply. Set `fov` and `aim_fov` to `0` under `[fov]` in `TEW_Tweaks.ini`, or keep `[FOV] Scale` at `1` here.
 
 ## Troubleshooting
 
