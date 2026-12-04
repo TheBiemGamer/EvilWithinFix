@@ -2,7 +2,7 @@
 
 # EvilWithinFix
 
-Ultrawide support, borderless fullscreen, a steadier camera and an FOV setting for the Steam version of **The Evil Within**.
+Ultrawide support, borderless fullscreen, less camera sway and an FOV setting for the Steam version of **The Evil Within**.
 
 [![Latest release](https://img.shields.io/github/v/release/TheBiemGamer/EvilWithinFix)](https://github.com/TheBiemGamer/EvilWithinFix/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/TheBiemGamer/EvilWithinFix/total)](https://github.com/TheBiemGamer/EvilWithinFix/releases)
