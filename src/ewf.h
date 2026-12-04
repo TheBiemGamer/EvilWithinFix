@@ -29,6 +29,7 @@ struct Config {
     std::atomic<float> aimSensitivity = 0.0f;
     std::atomic<bool> fixMenuCursor = true;
     bool borderless = true;
+    bool fastStartup = false;
     std::vector<std::pair<const wchar_t*, std::wstring>> tweaks;
     std::wstring extraArgs;
 };
@@ -56,6 +57,8 @@ bool InstallMid(SafetyHookMid& hook, const char* name, uint8_t* match, size_t of
 void ApplyUltrawide(HMODULE game);
 bool HookScopeBars(HMODULE game, const std::vector<Section>& text);
 void ApplyCommandLine();
+// Goes from the logo screen straight to the menu when Tweaks.FastStartup is on.
+bool ApplyFastStartup(const std::vector<Section>& text);
 DWORD WINAPI BorderlessThread(LPVOID);
 
 // The game build the patterns were made for; on another build the log also shows hook addresses.

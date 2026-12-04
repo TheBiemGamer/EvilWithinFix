@@ -10,6 +10,7 @@
 #include "../src/display.cpp"
 #include "../src/input.cpp"
 #include "../src/memory.cpp"
+#include "../src/startup.cpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -50,11 +51,12 @@ void TestConfig() {
     Check(cfg.cameraSway == 0.5f && cfg.sceneShake == 1.0f && cfg.fovScale == 1.0f && cfg.aimSensitivity == 0.0f,
           "config: a missing ini gives the default camera and mouse values");
     Check(cfg.tweaks.empty() && cfg.extraArgs.empty(), "config: a missing ini adds no console commands");
+    Check(!cfg.fastStartup, "config: a missing ini leaves fast startup off");
 
     WriteIni(g_dir,
              "[General]\nLog=0\n[Ultrawide]\nWidth=3440\nHeight=1440\nRemoveCutsceneBars=false\n"
              "[Camera]\nCameraSway=0\n[FOV]\nScale=1.2\n[Mouse]\nFixMenuCursor=TRUE\n"
-             "[Tweaks]\nConsole=1 ; on\nVSync=\n[Console]\nExtraArgs=+r_lensflare 0\n");
+             "[Tweaks]\nFastStartup=1\nConsole=1 ; on\nVSync=\n[Console]\nExtraArgs=+r_lensflare 0\n");
     LoadConfig();
     Check(!cfg.log && cfg.width == 3440 && cfg.height == 1440 && !cfg.removeCutsceneBars,
           "config: reads numbers and false");
@@ -63,6 +65,7 @@ void TestConfig() {
               std::wstring(cfg.tweaks[0].first) == L"com_allowConsole",
           "config: an empty tweak keeps the game's setting, and a comment after a value is ignored");
     Check(cfg.extraArgs == L"+r_lensflare 0", "config: reads the extra console commands");
+    Check(cfg.fastStartup, "config: reads fast startup, which is not a console command");
 
     WriteIni(g_dir,
              "[Ultrawide]\nWidth=wide\nHeight=-5\n[Camera]\nCameraSway=-1\nSceneShake=abc\n"
@@ -405,6 +408,34 @@ void TestGame(const char* path) {
     CheckHookAt(g_sightingHook, game, 0x982b21, "game: scope HUD constructor", ScopeCreated);
     CheckHookAt(g_sightingEndHook, game, 0x982e0b, "game: scope HUD destructor", ScopeDestroyed);
     Check(g_hooked.size() == 10, "game: all 10 hooks are listed for the log");
+
+    auto base = (uint8_t*)game;
+    static const uint32_t spots[][2] = {{0x40db4, 6}, {0x414de, 2}, {0x4154c, 6}, {0x41568, 39}, {0xaca5fc, 5}, {0xaca497, 4}};
+    std::vector<std::vector<uint8_t>> original;
+    for (auto& [rva, n] : spots) original.emplace_back(base + rva, base + rva + n);
+    auto unchanged = [&] {
+        for (size_t i = 0; i < std::size(spots); i++)
+            if (memcmp(base + spots[i][0], original[i].data(), spots[i][1])) return false;
+        return true;
+    };
+    cfg.fastStartup = false;
+    Check(!ApplyFastStartup(text) && unchanged(), "game: fast startup off leaves the code alone");
+    cfg.fastStartup = true;
+    // The start of .text has the logo screen code but not the profile code, so nothing may be written.
+    std::vector<Section> prefix = {{text[0].base, 0x50000 - (size_t)(text[0].base - base)}};
+    Check(!ApplyFastStartup(prefix) && unchanged(), "game: fast startup writes nothing when some code is missing");
+    Check(ApplyFastStartup(text), "game: fast startup finds all its spots");
+    Check(!memcmp(base + 0x40db4, "\xB8\xE8\x03\0\0\x90", 6), "game: the logo screen stays at least 1 s");
+    Check(!memcmp(base + 0x414de, "\xEB\x62", 2), "game: the logo screen skips the warning");
+    Check(!memcmp(base + 0x4154c, "\xB8\0\0\0\0\x90", 6), "game: the 5 s wait after the logos becomes 0");
+    Check(!memcmp(base + 0x41568,
+                  "\xC7\x44\x24\x68\x01\0\0\0\xC7\x44\x24\x6C\x1C\0\0\0\xC7\x44\x24\x70\x01\0\0\0"
+                  "\x48\x8D\x54\x24\x68\x48\x8B\xCF\xE8", 33) &&
+              base + 0x4158d + *(int32_t*)(base + 0x41589) == base + 0x3fce0 &&
+              base[0x4158d] == 0xEB && base + 0x4158f + (int8_t)base[0x4158e] == base + 0x415e1,
+          "game: once loaded, a key press goes to the input handler, then the update goes on");
+    Check(!memcmp(base + 0xaca5fc, "\x0F\x1F\x44\x00\x00", 5), "game: the profile dialog is not opened");
+    Check(*(uint32_t*)(base + 0xaca497) == 0, "game: the 2 s profile wait becomes 0");
 }
 
 }  // namespace

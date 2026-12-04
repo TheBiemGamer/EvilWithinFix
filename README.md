@@ -52,10 +52,11 @@ All settings are in `EvilWithinFix.ini`. Camera, FOV and mouse settings apply as
 
 ### Engine settings
 
-The game saves the `[Tweaks]` values in its own config, so an empty value keeps the last saved setting.
+These apply when the game starts. The game saves the other settings in this table in its own config, so an empty value keeps the last saved setting.
 
 | Option | Default | What it does |
 | --- | --- | --- |
+| `[Tweaks] FastStartup` | `0` | Goes from the logo screen straight to the menu, and skips the photosensitivity warning, "press any key" and the "Loading Profile Data" dialog. |
 | `[Tweaks] Console` | `1` | Developer console, opened with <kbd>Insert</kbd>. |
 | `[Tweaks] SkipIntroVideo` | `1` | Skips the video before the main menu. |
 | `[Tweaks] Anisotropy` | `4` | Anisotropic filtering. `4` is the engine's maximum. |
