@@ -61,7 +61,7 @@ These apply when the game starts. The game saves the other settings in this tabl
 | `[Tweaks] SkipIntroVideo` | `1` | Skips the video before the main menu. |
 | `[Tweaks] Anisotropy` | `4` | Anisotropic filtering. `4` is the engine's maximum. |
 | `[Tweaks] VSync` | `1` | `0` turns off vsync and the 30/60 FPS frame lock. Above 30 FPS, enemy grabs drain health faster; [TEW_Tweaks](#tew_tweaks) fixes that. |
-| `[Tweaks] SkipGlare` | `1` | Turns off glare and bloom, for higher FPS and a flatter image. |
+| `[Tweaks] SkipGlare` | `0` | `1` turns off glare and bloom, for higher FPS and a flatter image. |
 | `[Console] ExtraArgs` | empty | Extra console commands for startup, such as `+r_lensflare 0`. They run last, so they win over the settings above. |
 
 ## TEW_Tweaks
