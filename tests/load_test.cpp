@@ -58,7 +58,8 @@ int main(int argc, char** argv) {
     GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
     const RECT& m = mi.rcMonitor;
     std::string size = " +r_windowWidth " + std::to_string(m.right - m.left) + " +r_windowHeight " +
-                       std::to_string(m.bottom - m.top);
+                       std::to_string(m.bottom - m.top) + " +r_windowPosX " + std::to_string(m.left) +
+                       " +r_windowPosY " + std::to_string(m.top);
     // Tweaks, then the bar and window settings, then the user's extra commands, so those can override the others.
     std::string added = " +com_allowConsole 1 +r_letterBoxMode 0 +r_fullscreen 0" + size + " +test_arg 1";
     Check(GetCommandLineW() == before + std::wstring(added.begin(), added.end()),

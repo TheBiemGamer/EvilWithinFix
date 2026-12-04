@@ -33,7 +33,7 @@ All settings are in `EvilWithinFix.ini`. Camera, FOV and mouse settings apply as
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `[Display] Borderless` | `1` | Borderless fullscreen window. With `0`, turn on Fullscreen in the game menu. |
+| `[Display] Borderless` | `1` | Borderless fullscreen window on the primary monitor. With `0`, turn on Fullscreen in the game menu. |
 | `[Ultrawide] Enabled` | `1` | Corrects the aspect ratio on screens wider than 16:9. |
 | `[Ultrawide] Width`, `Height` | `0` | The resolution for the aspect ratio. With either at `0`, the fix uses the main monitor's resolution. |
 | `[Ultrawide] RemoveCutsceneBars` | `1` | Removes the black bars in cutscenes. Needs `Enabled` at `1`. The bars come back for the binoculars and sniper scope, which need them. |
