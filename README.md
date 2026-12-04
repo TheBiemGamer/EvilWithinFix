@@ -92,7 +92,7 @@ The fix writes `EvilWithinFix.log` next to the game exe, unless `[General] Log` 
 
 ## Tested
 
-Version 1.4 was tested in play on the last Steam update (build 5566C3D1), on Linux with Proton-CachyOS 11.0 at 3440x1440, together with TEW_Tweaks 1.1. It was not played on Windows or on versions from other stores.
+Version 1.5 was tested in play on the last Steam update (build 5566C3D1), on Linux with Proton-CachyOS 11.0 at 3440x1440, together with TEW_Tweaks 1.1. It was not played on Windows or on versions from other stores.
 
 ## Building
 
