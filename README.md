@@ -108,6 +108,8 @@ python3 tests/run.py    # on Windows: py tests\run.py
 
 The tests are Windows programs, so on Linux they need Wine. Add `--game` with a copy of `EvilWithin.exe` decrypted by [Steamless](https://github.com/atom0s/Steamless) to check where each hook installs in the real game.
 
+To make a release, run `python3 release.py 1.5.0`. It writes a notes template on the first run, then uploads a draft release to GitHub.
+
 </details>
 
 ## Credits
