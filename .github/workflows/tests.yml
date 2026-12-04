@@ -7,9 +7,46 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  # Path filters on the trigger would leave the required "windows" check pending on docs-only PRs; a skipped job counts as passed.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dorny/paths-filter@v3.0.2
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'src/**'
+              - 'tests/**'
+              - 'build.py'
+              - 'EvilWithinFix.ini'
+              - '.github/workflows/**'
+            docs:
+              - 'README.md'
+              - 'EvilWithinFix.ini'
+              - 'tests/run.py'
+
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Check that the README matches the code and the ini
+        run: python3 -c "import sys; sys.path.insert(0, 'tests'); sys.argv = ['run']; import run; run.check_docs(); sys.exit(1 if run.failures else 0)"
+
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     # A hang during DLL loading shows up as a timeout instead of a six-hour run.
     timeout-minutes: 15
