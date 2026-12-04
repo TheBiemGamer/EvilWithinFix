@@ -50,7 +50,7 @@ All settings are in `EvilWithinFix.ini` in the game folder. Settings marked "app
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `[Display] Borderless` | `1` | Borderless fullscreen window. With `0`, turn on Fullscreen in the game menu. |
+| `[Display] Borderless` | `1` | Borderless fullscreen window on the primary monitor. With `0`, turn on Fullscreen in the game menu. |
 | `[Ultrawide] Enabled` | `1` | Corrects the aspect ratio on screens wider than 16:9. |
 | `[Ultrawide] Width`, `Height` | `0` | The resolution for the aspect ratio. `0` uses the monitor's resolution. |
 | `[Ultrawide] RemoveCutsceneBars` | `1` | Removes the black bars at the top and bottom of cutscenes. |

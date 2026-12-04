@@ -142,7 +142,8 @@ void ApplyCommandLine() {
     for (auto& [cvar, v] : cfg.tweaks) AppendArg(extra, cvar, v.c_str());
     if (cfg.ultrawide && cfg.removeCutsceneBars) AppendArg(extra, L"r_letterBoxMode", L"0");
     if (cfg.borderless) {
-        // Start windowed at the primary monitor's size; BorderlessThread strips the frame.
+        // Start windowed on the primary monitor, at its size; BorderlessThread strips the frame.
+        // The game opens its window at the saved r_windowPosX/Y, which can be on another monitor.
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
         AppendArg(extra, L"r_fullscreen", L"0");
@@ -152,6 +153,10 @@ void ApplyCommandLine() {
             AppendArg(extra, L"r_windowWidth", num);
             swprintf(num, 16, L"%ld", mi.rcMonitor.bottom - mi.rcMonitor.top);
             AppendArg(extra, L"r_windowHeight", num);
+            swprintf(num, 16, L"%ld", mi.rcMonitor.left);
+            AppendArg(extra, L"r_windowPosX", num);
+            swprintf(num, 16, L"%ld", mi.rcMonitor.top);
+            AppendArg(extra, L"r_windowPosY", num);
         }
     }
     if (!cfg.extraArgs.empty()) { extra += L" "; extra += cfg.extraArgs; }
